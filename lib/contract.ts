@@ -5,16 +5,24 @@ export const dietaryPreferenceSchema = z.enum([
 ]);
 
 export const foodFields = ["likes", "dislikes", "allergies", "favorites"] as const;
+export const profileTopics = ["likes", "interests", "favoriteSeasons", "dislikes", "allergies", "favorites", "dietaryPreference"] as const;
+const profileTopicSchema = z.enum(profileTopics);
+const profileQuestionSchema = z.object({ topic: profileTopicSchema, text: z.string().min(1) });
+export const travelSeasonSchema = z.enum(["spring", "summer", "fall", "winter"]);
 export const foodTermSchema = z.string().trim().min(1).max(80);
+export const extraNoteSchema = z.string().trim().min(1).max(160);
 const foodList = z.array(foodTermSchema).optional();
 const foodProfileSchema = z.object({ likes: foodList, dislikes: foodList, allergies: foodList, favorites: foodList });
 export const profileSchema = z.object({
   dietaryPreference: dietaryPreferenceSchema.optional(),
   food: foodProfileSchema.optional(),
+  interests: foodList,
+  favoriteSeasons: z.array(travelSeasonSchema).optional(),
+  extras: z.array(extraNoteSchema).optional(),
 });
 const destinationInfoSchema = z.object({
   name: z.string().min(1),
-  bestSeasons: z.array(z.enum(["spring", "summer", "fall", "winter"])),
+  bestSeasons: z.array(travelSeasonSchema),
   knownFor: z.array(z.string().min(1)),
   averageDailyBudgetUSD: z.object({
     budget: z.number().nonnegative(),
@@ -28,6 +36,7 @@ export const messageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string(),
   destinations: destinationsSchema.optional(),
+  questionTopic: profileTopicSchema.optional(),
 });
 export const snapshotSchema = z.object({
   name: z.string().min(1).nullable(),
@@ -51,6 +60,7 @@ export const chatEventSchema = z.discriminatedUnion("type", [
     type: z.literal("done"),
     profile: profileSchema,
     profileChanged: z.boolean(),
+    question: profileQuestionSchema.optional(),
     timings: z.object({
       extractionMs: z.number().nonnegative(),
       lookupMs: z.number().nonnegative(),
@@ -63,8 +73,14 @@ export const chatEventSchema = z.discriminatedUnion("type", [
 ]);
 
 export type DestinationInfo = z.infer<typeof destinationInfoSchema>;
+export type ProfileTopic = z.infer<typeof profileTopicSchema>;
+export type ProfileQuestion = z.infer<typeof profileQuestionSchema>;
 export type Profile = z.infer<typeof profileSchema>;
 export type Message = z.infer<typeof messageSchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export type ChatEvent = z.infer<typeof chatEventSchema>;
 export type ChatInput = z.infer<typeof chatInputSchema>;
+
+export function replyWithQuestion(reply: string, question?: ProfileQuestion) {
+  return question ? `${reply.trimEnd()}\n\n${question.text}` : reply;
+}

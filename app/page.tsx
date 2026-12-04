@@ -2,9 +2,9 @@
 
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import Image from "next/image";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createReplyReveal } from "./reply-reveal";
-import { chatEventSchema, foodFields, snapshotSchema, type ChatInput, type DestinationInfo, type Message, type Profile, type Snapshot } from "../lib/contract";
+import { chatEventSchema, foodFields, replyWithQuestion, snapshotSchema, type ChatInput, type DestinationInfo, type Message, type Profile, type Snapshot } from "../lib/contract";
 
 const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = {
   vegetarian: "Vegetarian",
@@ -17,9 +17,15 @@ const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = 
 };
 
 const foodTopic = /\b(?:food|cuisine|meals?|restaurants?|diet(?:ary)?|vegetarian|vegan|pescatarian|halal|kosher|gluten[- ]free|sh[oō]jin ry[oō]ri)\b/i;
-const stickerGlyphs = { location: "📍", food: "🍽️", leaf: "🍃", saved: "✓" };
+const stickerGlyphs = { location: "📍", food: "🍽️", leaf: "🍃", saved: "✓", interests: "✦", season: "☀", extras: "✎" };
 const foodLabels = { likes: "Likes", dislikes: "Dislikes", allergies: "Allergies", favorites: "Favorites" };
+const travelCards = [
+  { field: "interests", title: "Interests", icon: "interests", emptyText: "Share activities you look for when you travel." },
+  { field: "favoriteSeasons", title: "Favorite seasons", icon: "season", emptyText: "Share when you like to travel." },
+  { field: "extras", title: "Extras", icon: "extras", emptyText: "Share a travel habit you’d like to remember." },
+] as const;
 const formatUSD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0 });
+const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 type PendingTurn = {
   text: string;
@@ -41,6 +47,16 @@ async function fetchSnapshot(path: string, options?: RequestInit) {
 
 function TravelSticker({ kind }: { kind: keyof typeof stickerGlyphs }) {
   return <span className={`travel-sticker ${kind}`} aria-hidden="true">{stickerGlyphs[kind]}</span>;
+}
+
+function ProfileCard({ title, label, icon, emptyText, saving, children }: {
+  title: string; label?: string; icon: keyof typeof stickerGlyphs; emptyText: string; saving?: boolean; children?: ReactNode;
+}) {
+  return <section className={`profile-card${children ? "" : " empty-profile-card"}`} aria-label={label ?? title}>
+    <h3><TravelSticker kind={icon} /> {title}</h3>
+    {children ?? <p>{emptyText}</p>}
+    {saving && <small className="saving-indicator" role="status">Saving…</small>}
+  </section>;
 }
 
 function Logo() {
@@ -299,8 +315,10 @@ export default function ProfileBuilder() {
           if (event.type === "done") {
             await reveal.finish();
             if (turn.signal.aborted) return;
+            const assistant: Message = { role: "assistant", content: replyWithQuestion(reply, event.question), destinations };
+            if (event.question) assistant.questionTopic = event.question.topic;
             setSnapshot((current) => current && ({ ...current, profile: event.profile, messages: [
-              ...current.messages, { role: "user", content: text }, { role: "assistant", content: reply, destinations },
+              ...current.messages, { role: "user", content: text }, assistant,
             ] }));
             if (event.profileChanged) setSavedReplyIndex(replyIndex);
             setPending(undefined);
@@ -339,7 +357,9 @@ export default function ProfileBuilder() {
     </main>;
   }
 
-  const profile = pending?.profilePreview ?? snapshot?.profile;
+  const savedProfile = snapshot?.profile;
+  const previewProfile = pending?.profilePreview;
+  const profile = previewProfile ?? savedProfile;
   const diet = profile?.dietaryPreference;
   const food = profile?.food;
   const foodEntries = foodFields.flatMap((field) => {
@@ -347,6 +367,8 @@ export default function ProfileBuilder() {
     return values?.length ? [{ field, values }] : [];
   });
   const hasFood = !!diet || foodEntries.length > 0;
+  const savingFood = !!previewProfile && (diet !== savedProfile?.dietaryPreference ||
+    JSON.stringify(food) !== JSON.stringify(savedProfile?.food));
   const messages: Message[] = [...(snapshot?.messages ?? [])];
   if (pending) messages.push(
     { role: "user", content: pending.text },
@@ -387,12 +409,11 @@ export default function ProfileBuilder() {
       </section>
       <aside className="profile-panel" id="travel-profile" aria-label="Travel profile">
         <h2>Travel profile</h2>
-        <section className={`profile-card${hasFood ? "" : " empty-food"}`} aria-label="Food preferences">
-          <h3><TravelSticker kind="food" /> Food</h3>
+        <ProfileCard title="Food" label="Food preferences" icon="food" emptyText="Share any dietary preferences in the chat." saving={savingFood}>
           {hasFood ? <ul className="profile-card-list">
             {foodEntries.map(({ field, values }) => <li key={field}>
               <strong>{foodLabels[field]}</strong>
-              <span>{values.map((value) => value.charAt(0).toUpperCase() + value.slice(1)).join(", ")}</span>
+              <span>{values.map(capitalize).join(", ")}</span>
             </li>)}
             {diet && <li>
               <strong>Dietary restrictions</strong>
@@ -401,9 +422,17 @@ export default function ProfileBuilder() {
                 {profileLabel[diet]}
               </span>
             </li>}
-          </ul> : <p>Share any dietary preferences in the chat.</p>}
-          {pending?.profilePreview && <small className="saving-indicator" role="status">Saving…</small>}
-        </section>
+          </ul> : undefined}
+        </ProfileCard>
+        {travelCards.map(({ field, title, icon, emptyText }) => {
+          const values = profile?.[field];
+          const saving = !!previewProfile && JSON.stringify(values) !== JSON.stringify(savedProfile?.[field]);
+          return <ProfileCard key={field} title={title} icon={icon} emptyText={emptyText} saving={saving}>
+            {values?.length ? <ul className="profile-card-list">
+              {values.map((value) => <li key={value}>{field === "extras" ? value : capitalize(value)}</li>)}
+            </ul> : undefined}
+          </ProfileCard>;
+        })}
       </aside>
     </div>
   </main>;

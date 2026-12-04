@@ -162,6 +162,8 @@ dd { margin: .2rem 0 0; font-weight: 650; }
 }
 .travel-sticker.location { background: #f8dfcf; }
 .travel-sticker.food { background: #f7e6ba; }
+.travel-sticker.interests, .travel-sticker.extras { background: #e2ecdb; color: var(--green); }
+.travel-sticker.season { background: #faeaca; color: #674d22; }
 .reply-body p > .travel-sticker.food { margin-inline-end: .45rem; }
 .save-receipt { display: flex; align-items: center; gap: .35rem; margin-top: .55rem; color: var(--green); font-size: .84rem; }
 .save-receipt .travel-sticker { font-weight: 700; }
@@ -177,6 +179,7 @@ dd { margin: .2rem 0 0; font-weight: 650; }
 .profile-panel { display: none; padding: clamp(1rem, 4vw, 2rem); background: #f1f4ea; overflow: auto; }
 .profile-panel h2 { margin: 0 0 .8rem; font: 400 1.5rem Georgia, serif; letter-spacing: -.03em; }
 .profile-card { padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--white); }
+.profile-card + .profile-card { margin-top: .65rem; }
 .profile-card h3 { display: flex; align-items: center; gap: .45rem; margin: 0 0 .7rem; font-size: 1rem; }
 .profile-card p { margin: 0; font-size: .85rem; }
 .profile-card-list { margin: 0; padding-inline-start: 1.05rem; font-size: .88rem; }
@@ -184,8 +187,8 @@ dd { margin: .2rem 0 0; font-weight: 650; }
 .profile-card-list li::marker { color: var(--green); }
 .profile-card-list li > span { display: block; margin-top: .12rem; overflow-wrap: anywhere; }
 .profile-card .saving-indicator { display: block; margin-top: .65rem; }
-.profile-card.empty-food { border-style: dotted; border-color: #9da69c; background: #eceeea; color: var(--muted); }
-.empty-food .travel-sticker.food { background: #dfe2dd; filter: grayscale(1); }
+.profile-card.empty-profile-card { border-style: dotted; border-color: #9da69c; background: #eceeea; color: var(--muted); }
+.empty-profile-card .travel-sticker { background: #dfe2dd; color: inherit; filter: grayscale(1); }
 .profile-card-list li > .diet-value { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .saving-indicator { color: var(--muted); font-size: .78rem; font-weight: 400; }
 

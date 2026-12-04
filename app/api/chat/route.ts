@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { chatInputSchema, type ChatEvent, type Message } from "../../../lib/contract";
+import { chatInputSchema, replyWithQuestion, type ChatEvent, type Message } from "../../../lib/contract";
 import { readSnapshot, saveTurn } from "../../../lib/database";
 import { getDestinationInfo } from "../../../lib/destinations";
 import { configuredModel } from "../../../lib/model";
-import { mergeProfile } from "../../../lib/profile";
+import { mergeProfile, nextProfileQuestion } from "../../../lib/profile";
 import { publicError } from "../../../lib/public-error";
 
 export async function POST(request: NextRequest) {
@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
         try {
           emit({ type: "status", phase: "thinking" });
           const extractionStart = performance.now();
-          const previous = snapshot.messages.findLast(({ role }) => role === "assistant")?.content;
+          const previous = snapshot.messages.findLast(({ role }) => role === "assistant");
           const { names, profile, conflict } = await model.extractTurn(message.content, previous, snapshot.profile, signal);
           const extractionMs = performance.now() - extractionStart;
 
@@ -58,11 +58,13 @@ export async function POST(request: NextRequest) {
 
           const previousDestinations = snapshot.messages.findLast(({ destinations }) => destinations !== undefined)?.destinations;
           const grounding = names.length ? destinations : (previousDestinations ?? []).map((info) => ({ name: info.name, info }));
+          const history = [...snapshot.messages, message];
+          const question = pendingProfile.conflict ? undefined : nextProfileQuestion(pendingProfile.profile, history, pendingProfile.profileChanged);
 
           const modelStart = performance.now();
           let firstTextAt: number | undefined;
           let reply = "";
-          for await (const text of model.reply([...snapshot.messages, message], pendingProfile.profile, grounding, pendingProfile.conflict, signal)) {
+          for await (const text of model.reply(history, pendingProfile.profile, grounding, question, pendingProfile.conflict, signal)) {
             reply += text;
             if (firstTextAt === undefined && text.trim()) firstTextAt = performance.now();
             emit({ type: "delta", text });
@@ -71,13 +73,15 @@ export async function POST(request: NextRequest) {
           const generationMs = performance.now() - firstTextAt;
           signal.throwIfAborted();
           const databaseStart = performance.now();
-          const assistant: Message = { role: "assistant", content: reply };
+          const assistant: Message = { role: "assistant", content: replyWithQuestion(reply, question) };
           if (names.length) assistant.destinations = cards;
+          if (question) assistant.questionTopic = question.topic;
           const result = await saveTurn(conversationId, [message, assistant], pendingProfile.conflict ? {} : profile);
           const databaseMs = performance.now() - databaseStart;
           if (!cancel.signal.aborted && !request.signal.aborted) emit({
             type: "done",
             ...result,
+            question,
             timings: { extractionMs, lookupMs, firstTextMs: firstTextAt - modelStart, generationMs, databaseMs },
           });
         } catch (error) {
