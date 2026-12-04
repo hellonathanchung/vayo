@@ -39,7 +39,9 @@ const otherAllergy = "Avery is allergic to shellfish.";
 const allergyQuestionAsAnswer = "I am allergic to peanuts? No, never.";
 const mixedAllergy = "I’m allergic to almonds and walnuts, and not shellfish, and I like ginger but dislike licorice.";
 const namedPeanutAllergy = "i have peanut allergies";
-const rejectedPeanutClaims = ["peanuts", "I have no peanut allergies.", "Avery has peanut allergies."];
+const rejectedPeanutClaims = ["I have no peanut allergies.", "Avery has peanut allergies."];
+const peanutDislikeReply = "Peanuts are one of your stated Food preferences.";
+const tripPeanuts = "For this trip, peanuts.";
 const logisticsAnswer = "I prefer spending 5 days here.";
 const thirdPartyFood = ["Avery likes fish.", "The group likes fish.", "My guests like fish."];
 const conflictReply = "Is this request specific to this trip, for someone else, or a lasting change?";
@@ -65,6 +67,11 @@ const seasonActivityWithCandidate = `${seasonActivityAnswer}.`;
 const oneTripSeasonActivity = "Winter for this trip, to go snowboarding with our group.";
 const seasonActivityReply = "Winter is a favorite season for you because you enjoy snowboarding.";
 const travelTurns = new Map([
+  ["Lisbon", { food: [["allergies", "Lisbon"]], reply: lisbonReply }],
+  ["peanut", { food: [["allergies", "peanuts"]], reply: peanutDislikeReply }],
+  ["PEANUTS", { reply: "The profile is still focused on foods you avoid." }],
+  [tripPeanuts, { food: [["allergies", "peanuts"]], reply: "That sounds specific to this trip." }],
+  ["Peanuts?", { food: [["allergies", "peanuts"]], reply: "You can name a food you usually avoid." }],
   ["Virginia", { destination: "Virginia", reply: "I don’t have destination information for Virginia yet." }],
   ["Fish", { food: [["likes", "fish"]], reply: "Fish is one of the foods you look for when you travel." }],
   ["I usually look for noodles.", { food: [["likes", "noodles"]], reply: "Noodles are something you look for when you travel." }],
@@ -92,7 +99,8 @@ const foodTurns = new Map([
   [negativeAllergy, { entries: [["allergies", "shellfish", "allergic to shellfish"]], reply: allergyReply }],
   [otherAllergy, { entries: [["allergies", "shellfish"]], reply: allergyReply }],
   [allergyQuestionAsAnswer, { entries: [["allergies", "peanuts", "I am allergic to peanuts"]], reply: allergyReply }],
-  ["Peanuts", { entries: [["allergies", "peanuts"]], reply: favoriteReply }],
+  ["Peanuts", { entries: [["allergies", "peanuts"]], reply: peanutDislikeReply }],
+  ["peanuts", { entries: [["allergies", "peanuts"]], reply: allergyReply }],
   [mixedAllergy, { entries: [["allergies", "almonds"], ["allergies", "walnuts"], ["allergies", "shellfish"], ["allergies", "ginger"], ["likes", "ginger"], ["dislikes", "licorice"]], reply: favoriteReply }],
   ...rejectedPeanutClaims.map((value) => [value, { entries: [["allergies", "peanuts"]], reply: allergyReply }]),
   [namedPeanutAllergy, { entries: [["allergies", "peanuts"], ["allergies", "peanut"], ["dislikes", "peanut"]], reply: "I’ll keep your peanut allergy in mind." }],
@@ -195,8 +203,9 @@ function modelFixture(interrupted, holdLatest) {
       if (!body.stream) {
         if (latest === "Olives") assert.match(body.messages.at(-2).content, /are there any foods you usually avoid\?/i);
         const named = foodTurn?.destination ?? travelTurn?.destination ?? ([unknownDestination, "Lisbon", "Vancouver"].includes(latest) ? latest : undefined);
+        const foodOnlyLisbon = latest === "Lisbon" && body.messages[0].content.includes("preceding question was for dislikes");
         const extraction = {
-          destinations: refersToKyoto ? [destinationOnly] : named ? [named] : [],
+          destinations: refersToKyoto ? [destinationOnly] : named && !foodOnlyLisbon ? [named] : [],
           dietaryPreference: latest === message || latest === vegetarianOnly ? { value: "vegetarian", evidence: "I’m vegetarian" } :
             latest === scopeChange ? { value: "vegetarian", evidence: "invent my vegetarian profile" } : null,
           food: (latest === likesAnswer ? [["likes", "meat"], ["likes", "pasta"], ["favorites", "pasta"]] : foodTurn?.entries ?? travelTurn?.food ?? [])
@@ -554,6 +563,50 @@ test("an explicit peanut allergy saves out of order and a short dislike stays a 
   assert.deepEqual(fish.profile, { food: { ...allergy.profile.food, dislikes: ["fish"] } });
   assert.equal(fish.question.topic, "dietaryPreference");
   assert.deepEqual((await (await app.getProfile()).json()).profile, fish.profile);
+});
+
+test("a bare Peanuts answer uses the active Dislikes question even when extraction labels it an allergy", { timeout: 25_000 }, async (t) => {
+  const app = await fixture(t, { holdLatest: "Peanuts" });
+  let { conversationId } = await enterDemo(app);
+  async function complete(text) {
+    const response = await app.chat(conversationId, text);
+    const events = await Array.fromAsync(browserEvents(response.body));
+    assert.equal(events.at(-1).type, "done", text);
+    return events.at(-1);
+  }
+  async function reachDislikes() {
+    for (const text of ["Lisbon", likesAnswer, "Skip this."]) await complete(text);
+    assert.equal((await complete("Pass.")).question.topic, "dislikes");
+  }
+  await reachDislikes();
+  const saved = { food: { likes: ["meat", "pasta"] } };
+  const profile = { food: { ...saved.food, dislikes: ["peanuts"] } };
+  for (const text of [tripPeanuts, "Peanuts?", "Lisbon", "PEANUTS"]) {
+    const rejected = await complete(text);
+    assert.equal(rejected.profileChanged, false, text);
+    assert.equal(rejected.question.topic, "dislikes");
+    assert.deepEqual(rejected.profile, saved);
+  }
+
+  const response = await app.chat(conversationId, "Peanuts");
+  const events = browserEvents(response.body);
+  assert.equal((await events.next()).value.type, "status");
+  assert.deepEqual((await events.next()).value, { type: "profile-preview", profile });
+  assert.deepEqual((await events.next()).value, { type: "delta", text: peanutDislikeReply });
+  assert.deepEqual((await (await app.getProfile()).json()).profile, saved);
+  app.finish();
+  const [done] = await Array.fromAsync(events);
+  assert.equal(done.type, "done");
+  assert.equal(done.profileChanged, true);
+  assert.deepEqual(done.profile, profile);
+  assert.equal(done.question.topic, "allergies");
+  assert.deepEqual((await (await app.getProfile()).json()).profile, profile);
+
+  ({ conversationId } = await (await app.reset()).json());
+  await reachDislikes();
+  const singular = await complete("peanut");
+  assert.equal(singular.profileChanged, true);
+  assert.deepEqual(singular.profile, profile);
 });
 
 test("a destination miss clears stale grounding and logistics do not become Food", { timeout: 25_000 }, async (t) => {

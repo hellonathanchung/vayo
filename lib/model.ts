@@ -209,6 +209,7 @@ export function configuredModel() {
         "dietaryPreference is null or an object with value and evidence. Save a preference only when the traveler clearly states it as their own durable diet, rather than a request for one meal, one trip, or another person.",
         `The dietaryPreference value must be one of ${dietaryPreferenceSchema.options.join(", ")}.`,
         "food is an array of {field, value, evidence}; use one entry per food with field likes, dislikes, allergies, or favorites. Copy the food term as written. Do not turn a dislike into an allergy or a like into a favorite. Record allergies only when stated explicitly, including a clear short answer to an allergy question.",
+        "When the app asked about Dislikes, a standalone food name answers Dislikes. Keep explicit allergy statements under Allergies.",
         "interests is an array of {value, evidence} for the traveler's lasting activities or interests, such as architecture or hiking. Use a short term copied from the traveler and keep foods in food.",
         "favoriteSeasons is an array of {value, evidence} for explicitly favored travel seasons: spring, summer, fall, or winter. Autumn means fall. A season mentioned only for the current trip is not a favorite.",
         "A clear answer such as 'Winter for snowboarding' to the favorite-seasons question can state both a preferred season and a lasting interest.",
@@ -251,11 +252,21 @@ export function configuredModel() {
         profile.dietaryPreference = value;
       }
     }
+    const namedDestinations = destinationList.safeParse(extraction.data.destinations);
+    const names = namedDestinations.success ? [...new Set(namedDestinations.data.filter((name) =>
+      wordPhrase(message).includes(wordPhrase(name))))] : [];
+    const shortDislike = message.trim().replace(/\.$/, "");
+    const barePeanutDislike = previous?.questionTopic === "dislikes" && !names.length && canonicalAllergen(shortDislike) === "peanuts" &&
+      supportsShortAnswer("dislikes", shortDislike, message, previousTopic);
     const declaredFood = candidateList.safeParse(extraction.data.food);
     for (const raw of declaredFood.success ? declaredFood.data : []) {
       const candidate = foodCandidate.safeParse(raw);
-      if (!candidate.success || !supportsFood(candidate.data, message, previousTopic)) continue;
-      const { field, value } = candidate.data;
+      if (!candidate.success) continue;
+      const mistypedDislike = barePeanutDislike && candidate.data.field === "allergies" &&
+        canonicalAllergen(candidate.data.value) === "peanuts";
+      const preference = mistypedDislike ? { ...candidate.data, field: "dislikes" as const, value: shortDislike } : candidate.data;
+      if (!supportsFood(preference, message, previousTopic)) continue;
+      const { field, value } = preference;
       profile.food ??= {};
       (profile.food[field] ??= []).push(value.toLowerCase());
     }
@@ -283,9 +294,6 @@ export function configuredModel() {
     const flagged = conflictCandidate.safeParse(extraction.data.foodConflict);
     const conflict = flagged.success && message.toLowerCase().includes(flagged.data.evidence.toLowerCase()) &&
       (flagged.data.field === "allergy" ? saved.food?.allergies?.length : saved.dietaryPreference) ? flagged.data.field : undefined;
-    const namedDestinations = destinationList.safeParse(extraction.data.destinations);
-    const names = namedDestinations.success ? [...new Set(namedDestinations.data.filter((name) =>
-      wordPhrase(message).includes(wordPhrase(name))))] : [];
     return { names, profile, conflict };
   }
 

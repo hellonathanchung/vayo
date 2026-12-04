@@ -90,7 +90,7 @@ export function mergeProfile(current: Profile, candidate: Profile, flaggedConfli
   }
   for (const field of foodFields) {
     const values = current.food?.[field] ?? [];
-    const keyFor = field === "allergies" ? canonicalAllergen : (value: string) => value.toLowerCase();
+    const keyFor = field === "allergies" || field === "dislikes" ? canonicalAllergen : (value: string) => value.toLowerCase();
     const seen = new Set(values.map(keyFor));
     const additions = [];
     for (const value of candidate.food?.[field] ?? []) {
