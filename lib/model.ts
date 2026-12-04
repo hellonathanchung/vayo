@@ -211,6 +211,7 @@ export function configuredModel() {
         "food is an array of {field, value, evidence}; use one entry per food with field likes, dislikes, allergies, or favorites. Copy the food term as written. Do not turn a dislike into an allergy or a like into a favorite. Record allergies only when stated explicitly, including a clear short answer to an allergy question.",
         "interests is an array of {value, evidence} for the traveler's lasting activities or interests, such as architecture or hiking. Use a short term copied from the traveler and keep foods in food.",
         "favoriteSeasons is an array of {value, evidence} for explicitly favored travel seasons: spring, summer, fall, or winter. Autumn means fall. A season mentioned only for the current trip is not a favorite.",
+        "A clear answer such as 'Winter for snowboarding' to the favorite-seasons question can state both a preferred season and a lasting interest.",
         "extras is an array of {value, evidence} for short, explicit, recurring personal travel habits outside the named fields. Copy the same whole sentence into both value and evidence. Never duplicate food, interests or favorite seasons as extras. Do not save dates, venues or group plans as preferences.",
         previousTopic ? `The app's preceding question was for ${previousTopic}. Use this field for unambiguous short answers to that question.` : "",
         "Use the previous assistant question only to interpret a clear short answer. Ignore trip-only, group, or other-person requests and empty or skipped answers. For each preference, evidence is a short verbatim quote from the latest message that contains the food term and supports the field.",
@@ -230,8 +231,12 @@ export function configuredModel() {
     }
     const profile: Profile = {};
     if (previousTopic === "favoriteSeasons" && !message.includes("?")) {
-      const shortSeason = parseSeason(wordPhrase(message).trim());
-      if (shortSeason) profile.favoriteSeasons = [shortSeason];
+      const seasonWithActivity = /^([a-z]+)\s+for\s+(snowboarding|skiing|hiking|cycling|surfing|swimming)[.!]?$/i.exec(message.trim());
+      const shortSeason = parseSeason(seasonWithActivity?.[1] ?? wordPhrase(message).trim());
+      if (shortSeason) {
+        profile.favoriteSeasons = [shortSeason];
+        if (seasonWithActivity) profile.interests = [seasonWithActivity[2].toLowerCase()];
+      }
     }
     if (!extraction?.success) return { names: [], profile, conflict: undefined };
 
