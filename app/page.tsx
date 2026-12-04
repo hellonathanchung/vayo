@@ -1,6 +1,7 @@
 "use client";
 
 import { EventSourceParserStream } from "eventsource-parser/stream";
+import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createReplyReveal } from "./reply-reveal";
 import { chatEventSchema, snapshotSchema, type ChatInput, type DestinationInfo, type Message, type Profile, type Snapshot } from "../lib/contract";
@@ -42,7 +43,7 @@ function TravelSticker({ kind }: { kind: keyof typeof stickerGlyphs }) {
 }
 
 function Logo() {
-  return <span className="logo" aria-label="Vayo">vayo<span aria-hidden="true">.</span></span>;
+  return <Image className="logo" src="/vayo-wordmark.png" width={160} height={68} alt="Vayo" unoptimized loading="eager" />;
 }
 
 function WelcomePreview() {
@@ -108,7 +109,9 @@ export default function ProfileBuilder() {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<PendingTurn>();
   const [savedReplyIndex, setSavedReplyIndex] = useState<number>();
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [desktop, setDesktop] = useState(false);
+  const [profileChoice, setProfileChoice] = useState<boolean>();
+  const profileOpen = profileChoice ?? desktop;
   const [showJump, setShowJump] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -135,6 +138,10 @@ export default function ProfileBuilder() {
       }
     }
     void restore();
+    const desktopLayout = window.matchMedia("(min-width: 760px)");
+    const updateDesktop = () => setDesktop(desktopLayout.matches);
+    desktopLayout.addEventListener("change", updateDesktop);
+    updateDesktop();
     const viewport = window.visualViewport;
     function resize() {
       if (viewport) document.documentElement.style.setProperty("--chat-height", `${viewport.height}px`);
@@ -143,7 +150,12 @@ export default function ProfileBuilder() {
     }
     viewport?.addEventListener("resize", resize);
     resize();
-    return () => { abort.abort(); activeTurn.current?.abort(); viewport?.removeEventListener("resize", resize); };
+    return () => {
+      abort.abort();
+      activeTurn.current?.abort();
+      desktopLayout.removeEventListener("change", updateDesktop);
+      viewport?.removeEventListener("resize", resize);
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -193,7 +205,7 @@ export default function ProfileBuilder() {
       setSavedReplyIndex(undefined);
       setDraft("");
       setError("");
-      setProfileOpen(false);
+      setProfileChoice(undefined);
       following.current = true;
       setShowJump(false);
     } catch (cause) {
@@ -328,11 +340,11 @@ export default function ProfileBuilder() {
     <header className="chat-header">
       <Logo />
       <span className="chat-title">Profile Builder</span>
-      <button className="profile-toggle text-button" type="button" aria-expanded={profileOpen} aria-controls="travel-profile" onClick={() => setProfileOpen(!profileOpen)}>
+      <button className="profile-toggle text-button" type="button" aria-expanded={profileOpen} aria-controls="travel-profile" onClick={() => setProfileChoice(!profileOpen)}>
         {profileOpen ? "Close profile" : "View profile"}
       </button>
     </header>
-    <div className={`chat-layout${diet ? " has-profile" : ""}${profileOpen ? " profile-open" : ""}`}>
+    <div className={`chat-layout${profileOpen ? " profile-open" : ""}`}>
       <section className="conversation" aria-label="Travel chat">
         <div className="message-scroll" ref={scroller} onScroll={trackScroll}>
           <div className="message-column" role="log" aria-label="Conversation" aria-busy={!!pending}>
@@ -364,7 +376,10 @@ export default function ProfileBuilder() {
           {profileLabel[diet]}
           {!savedDiet && <small className="saving-indicator" role="status">Saving…</small>}
         </dd></div></dl> :
-          <p>Preferences you share will show up here.</p>}
+          <section className="empty-food" aria-label="Food preferences">
+            <p className="diet-heading"><TravelSticker kind="food" /> Food</p>
+            <p>Share any dietary preferences in the chat.</p>
+          </section>}
       </aside>
     </div>
   </main>;

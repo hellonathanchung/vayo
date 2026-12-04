@@ -6,7 +6,7 @@ A reviewer can open the Vercel demo, talk about how they travel, and reload to s
 
 ## Product and implementation decisions
 
-- Build a single-page Next.js and TypeScript demo with an original Vayo-inspired welcome. “Let’s Vayo” enters the demo as one fixed test traveler and opens one free-text conversation. Greet the traveler and ask for a destination. Accept a volunteered preference or destination at any point. Use a read-only profile alongside desktop chat after the first save. Keep both views usable at smaller widths and show useful loading and save feedback.
+- Build a single-page Next.js and TypeScript demo with an original Vayo-inspired welcome. “Let’s Vayo” enters the demo as one fixed test traveler and opens one free-text conversation. Greet the traveler and ask for a destination. Accept a volunteered preference or destination at any point. Show the read-only profile alongside desktop chat by default. Keep both views usable at smaller widths and show useful loading and save feedback.
 - Demo entry uses no credentials or contact form. One fixed Demo Traveler shares a single conversation and profile in Supabase Postgres across browsers. Validate inputs, model output, and persisted data at their boundaries. Use a shared typed profile schema and HTTP contract. Durable preferences belong in the profile. Trip and group constraints belong in the conversation.
 - Use an OpenAI-compatible model endpoint with a configurable base URL, key, and model. Start with a named free OpenRouter model. A validated extraction pass identifies named destinations and candidate durable preferences. Call `getDestinationInfo` for specific destinations before starting the reply stream and pass the fixture results into the reply. Seed at least five destinations with the brief’s `DestinationInfo` fields. A lookup miss returns `null` and the follow-up acknowledges the gap. Keep the validated extraction design unless Nathan approves a switch after the live comparison.
 - Stream actual model deltas over SSE. Status may arrive before text. After successful generation, commit the completed turn and any accepted preference together, then signal completion. A provider or write failure surfaces an error and preserves the saved profile. An invalid or unsupported preference candidate produces no profile write. A candidate that conflicts with the current profile is held until explicit confirmation of a durable change.
@@ -31,7 +31,7 @@ A reviewer can open the Vercel demo, talk about how they travel, and reload to s
 
 1. In a fresh browser, “Let’s Vayo” enters one demo traveler’s chat and asks where they would like to go.
 2. When the traveler says “I’m vegetarian and thinking about Kyoto,” the server looks up Kyoto before sending assistant text. A follow-up uses a specific fixture fact, and the traveler sees text arrive before completion.
-3. After successful generation, save the turn and vegetarian preference together before signaling completion. The read-only profile opens alongside desktop chat. Reload restores the chat and preference directly.
+3. After successful generation, save the turn and vegetarian preference together before signaling completion. The read-only profile shows the preference. Reload restores the chat and preference directly.
 4. A second browser enters the same demo and sees the existing chat and saved preference. “Reset demo” at the bottom of chat asks for confirmation, then restores the initial greeting and clears the shared conversation and preferences in one transaction. Confirmed reset is visible to either browser on reload. An in-flight reply from before the reset cannot restore cleared data.
 5. An interrupted stream or failed save surfaces an error and preserves the prior profile.
 
@@ -64,6 +64,13 @@ At the HTTP boundary, check the fixture data arrives before the first text, prof
 - On the first nonempty streamed text, show reply text immediately in the existing assistant row. Reveal the remaining available text progressively when multiple deltas or a single full reply arrive quickly. Smooth the visible text locally without delaying the network stream or fabricating tokens.
 - Keep the catch-up short after completion. Preserve the exact completed text, and show the saved receipt only after the server has confirmed the save and the visible reply has finished. Restored chat and reduced-motion playback render available text directly.
 - Reset, error, and interruption cancel an active reveal. Use the public browser boundary to check a whole reply and completion arriving together, ordinary separated chunks, reduced motion, and the exact saved/readback text.
+
+### Approved checkpoint. Welcome, Vayo wordmark, and profile layout
+
+- Preserve the original welcome headline, shared-demo copy, and travel-profile preview card. Use the supplied Vayo wordmark in the welcome and chat headers, and a local Barlow Condensed ExtraBold face for the hero. Keep the welcome warm off-white with a green pill “Let’s Vayo” button. The chat assistant keeps its V avatar.
+- At 760px and wider, the desktop chat starts and resumes with the read-only profile open, including its empty state. At narrower widths it starts closed. The profile can be closed or opened with the header button, and saving keeps that choice. A confirmed demo reset returns the panel to its viewport default.
+- The empty Food preference is a read-only muted gray card with a dotted outline and the Food icon. It tells the traveler to share dietary preferences in chat. The existing saving and saved values replace the empty card as the traveler responds.
+- At the public browser boundary, open the welcome at desktop and narrow widths. Verify the supplied image loads with accessible text, the local font renders, and the layout fits the viewport. Select “Let’s Vayo” and check that the chat header uses the same wordmark and that the existing destination prompt appears. Check profile visibility and the toggle’s expanded state, including after a save while the panel is closed.
 
 ### Core follow-ups and launch readiness
 
