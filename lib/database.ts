@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { profileSchema, snapshotSchema, type Message, type Profile, type Snapshot } from "./contract";
+import { mergeProfile } from "./profile";
 import { PublicError } from "./public-error";
 
 let sql: ReturnType<typeof postgres> | undefined;
 const demoTravelerId = "766df959-273b-4e1e-adaa-b80e7b21ccce";
 const demoName = "Demo Traveler";
-const greeting: Message = { role: "assistant", content: `Hi ${demoName}! Where are you thinking of going?` };
+const greeting: Message = { role: "assistant", content: `Hi ${demoName}! Let’s build your travel profile. Where do you want to go?` };
 
 function database() {
   const url = process.env.DATABASE_URL;
@@ -63,11 +64,8 @@ export async function resetDemo(): Promise<Snapshot> {
 export async function saveTurn(conversationId: string, messages: Message[], candidate: Profile) {
   return database().begin(async (tx) => {
     const [row] = await tx`select preferences from vayo_app.profiles where guest_id = ${demoTravelerId} for update`;
-    const profile = profileSchema.parse(row.preferences);
-    const newPreference = candidate.dietaryPreference;
-    const profileChanged = !!newPreference && !profile.dietaryPreference;
+    const { profile, profileChanged } = mergeProfile(profileSchema.parse(row.preferences), candidate);
     if (profileChanged) {
-      profile.dietaryPreference = newPreference;
       const update = await tx`update vayo_app.profiles set preferences = ${tx.json(profile)} where guest_id = ${demoTravelerId}`;
       if (update.count !== 1) throw new Error("Demo profile update affected no row.");
     }

@@ -4,7 +4,14 @@ export const dietaryPreferenceSchema = z.enum([
   "vegetarian", "vegan", "pescatarian", "halal", "kosher", "gluten-free", "omnivore",
 ]);
 
-export const profileSchema = z.object({ dietaryPreference: dietaryPreferenceSchema.optional() });
+export const foodFields = ["likes", "dislikes", "allergies", "favorites"] as const;
+export const foodTermSchema = z.string().trim().min(1).max(80);
+const foodList = z.array(foodTermSchema).optional();
+const foodProfileSchema = z.object({ likes: foodList, dislikes: foodList, allergies: foodList, favorites: foodList });
+export const profileSchema = z.object({
+  dietaryPreference: dietaryPreferenceSchema.optional(),
+  food: foodProfileSchema.optional(),
+});
 const destinationInfoSchema = z.object({
   name: z.string().min(1),
   bestSeasons: z.array(z.enum(["spring", "summer", "fall", "winter"])),
@@ -16,7 +23,7 @@ const destinationInfoSchema = z.object({
   }),
   visaNotes: z.string().optional(),
 });
-const destinationsSchema = z.array(destinationInfoSchema).min(1);
+const destinationsSchema = z.array(destinationInfoSchema);
 export const messageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string(),
@@ -37,8 +44,8 @@ export const chatEventSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("status"), phase: z.literal("thinking") }),
     z.object({ type: z.literal("status"), phase: z.literal("looking-up"), destinations: z.array(z.string()).min(1) }),
   ]),
-  z.object({ type: z.literal("destination-info"), destinations: destinationsSchema }),
-  z.object({ type: z.literal("profile-preview"), profile: z.object({ dietaryPreference: dietaryPreferenceSchema }) }),
+  z.object({ type: z.literal("destination-info"), destinations: destinationsSchema.min(1) }),
+  z.object({ type: z.literal("profile-preview"), profile: profileSchema }),
   z.object({ type: z.literal("delta"), text: z.string() }),
   z.object({
     type: z.literal("done"),

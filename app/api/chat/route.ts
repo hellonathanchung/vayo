@@ -3,6 +3,7 @@ import { chatInputSchema, type ChatEvent, type Message } from "../../../lib/cont
 import { readSnapshot, saveTurn } from "../../../lib/database";
 import { getDestinationInfo } from "../../../lib/destinations";
 import { configuredModel } from "../../../lib/model";
+import { mergeProfile } from "../../../lib/profile";
 import { publicError } from "../../../lib/public-error";
 
 export async function POST(request: NextRequest) {
@@ -38,7 +39,8 @@ export async function POST(request: NextRequest) {
         try {
           emit({ type: "status", phase: "thinking" });
           const extractionStart = performance.now();
-          const { names, profile } = await model.extractTurn(message.content, signal);
+          const previous = snapshot.messages.findLast(({ role }) => role === "assistant")?.content;
+          const { names, profile, conflict } = await model.extractTurn(message.content, previous, snapshot.profile, signal);
           const extractionMs = performance.now() - extractionStart;
 
           if (names.length) emit({ type: "status", phase: "looking-up", destinations: names });
@@ -49,14 +51,18 @@ export async function POST(request: NextRequest) {
           const resolved = destinations.flatMap(({ info }) => info ? [info] : []);
           const cards = [...new Map(resolved.map(info => [info.name, info])).values()];
           if (cards.length) emit({ type: "destination-info", destinations: cards });
-          if (profile.dietaryPreference && !snapshot.profile.dietaryPreference) {
-            emit({ type: "profile-preview", profile: { dietaryPreference: profile.dietaryPreference } });
+          const pendingProfile = mergeProfile(snapshot.profile, profile, conflict);
+          if (pendingProfile.profileChanged) {
+            emit({ type: "profile-preview", profile: pendingProfile.profile });
           }
+
+          const previousDestinations = snapshot.messages.findLast(({ destinations }) => destinations !== undefined)?.destinations;
+          const grounding = names.length ? destinations : (previousDestinations ?? []).map((info) => ({ name: info.name, info }));
 
           const modelStart = performance.now();
           let firstTextAt: number | undefined;
           let reply = "";
-          for await (const text of model.reply([...snapshot.messages, message], snapshot.profile, destinations, signal)) {
+          for await (const text of model.reply([...snapshot.messages, message], pendingProfile.profile, grounding, pendingProfile.conflict, signal)) {
             reply += text;
             if (firstTextAt === undefined && text.trim()) firstTextAt = performance.now();
             emit({ type: "delta", text });
@@ -66,8 +72,8 @@ export async function POST(request: NextRequest) {
           signal.throwIfAborted();
           const databaseStart = performance.now();
           const assistant: Message = { role: "assistant", content: reply };
-          if (cards.length) assistant.destinations = cards;
-          const result = await saveTurn(conversationId, [message, assistant], profile);
+          if (names.length) assistant.destinations = cards;
+          const result = await saveTurn(conversationId, [message, assistant], pendingProfile.conflict ? {} : profile);
           const databaseMs = performance.now() - databaseStart;
           if (!cancel.signal.aborted && !request.signal.aborted) emit({
             type: "done",

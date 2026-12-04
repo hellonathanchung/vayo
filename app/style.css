@@ -176,12 +176,17 @@ dd { margin: .2rem 0 0; font-weight: 650; }
 .send-button { display: grid; place-items: center; width: 2.35rem; height: 2.35rem; flex: 0 0 2.35rem; padding: 0; border: 0; border-radius: .7rem; background: var(--green); color: white; font-size: 1.35rem; }
 .profile-panel { display: none; padding: clamp(1rem, 4vw, 2rem); background: #f1f4ea; overflow: auto; }
 .profile-panel h2 { margin: 0 0 .8rem; font: 400 1.5rem Georgia, serif; letter-spacing: -.03em; }
-.empty-food { padding: .7rem .8rem; border: 1px dotted #9da69c; border-radius: .8rem; background: #eceeea; color: var(--muted); }
-.empty-food p { margin: 0; font-size: .85rem; }
-.empty-food p + p { margin-top: .35rem; }
+.profile-card { padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--white); }
+.profile-card h3 { display: flex; align-items: center; gap: .45rem; margin: 0 0 .7rem; font-size: 1rem; }
+.profile-card p { margin: 0; font-size: .85rem; }
+.profile-card-list { margin: 0; padding-inline-start: 1.05rem; font-size: .88rem; }
+.profile-card-list li + li { margin-top: .68rem; }
+.profile-card-list li::marker { color: var(--green); }
+.profile-card-list li > span { display: block; margin-top: .12rem; overflow-wrap: anywhere; }
+.profile-card .saving-indicator { display: block; margin-top: .65rem; }
+.profile-card.empty-food { border-style: dotted; border-color: #9da69c; background: #eceeea; color: var(--muted); }
 .empty-food .travel-sticker.food { background: #dfe2dd; filter: grayscale(1); }
-.diet-heading { display: flex; align-items: center; gap: .35rem; }
-.diet-value { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.profile-card-list li > .diet-value { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .saving-indicator { color: var(--muted); font-size: .78rem; font-weight: 400; }
 
 @media (min-width: 760px) {

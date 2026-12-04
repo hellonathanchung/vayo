@@ -4,7 +4,7 @@ import { EventSourceParserStream } from "eventsource-parser/stream";
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createReplyReveal } from "./reply-reveal";
-import { chatEventSchema, snapshotSchema, type ChatInput, type DestinationInfo, type Message, type Profile, type Snapshot } from "../lib/contract";
+import { chatEventSchema, foodFields, snapshotSchema, type ChatInput, type DestinationInfo, type Message, type Profile, type Snapshot } from "../lib/contract";
 
 const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = {
   vegetarian: "Vegetarian",
@@ -18,6 +18,7 @@ const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = 
 
 const foodTopic = /\b(?:food|cuisine|meals?|restaurants?|diet(?:ary)?|vegetarian|vegan|pescatarian|halal|kosher|gluten[- ]free|sh[oō]jin ry[oō]ri)\b/i;
 const stickerGlyphs = { location: "📍", food: "🍽️", leaf: "🍃", saved: "✓" };
+const foodLabels = { likes: "Likes", dislikes: "Dislikes", allergies: "Allergies", favorites: "Favorites" };
 const formatUSD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0 });
 
 type PendingTurn = {
@@ -25,7 +26,7 @@ type PendingTurn = {
   reply: string;
   status: { text: string; destinationLabel?: string };
   destinations?: DestinationInfo[];
-  dietaryPreview?: Profile["dietaryPreference"];
+  profilePreview?: Profile;
 };
 
 const demoEntryKey = "vayo-demo-entered";
@@ -163,6 +164,14 @@ export default function ProfileBuilder() {
     if (chat && following.current) chat.scrollTop = chat.scrollHeight;
   }, [screen, snapshot?.messages, pending, profileOpen, showJump, error]);
 
+  useEffect(() => {
+    if (screen !== "chat" || !snapshot?.conversationId) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("conversation") === snapshot.conversationId) return;
+    url.searchParams.set("conversation", snapshot.conversationId);
+    window.history.replaceState(window.history.state, "", url);
+  }, [screen, snapshot?.conversationId]);
+
   function trackScroll() {
     const chat = scroller.current;
     if (!chat) return;
@@ -264,6 +273,7 @@ export default function ProfileBuilder() {
             throw new Error(event.message);
           }
           if (event.type === "status") {
+            if (event.phase === "looking-up") destinations = [];
             setPending((current) => {
               if (!current) return current;
               if (event.phase === "looking-up") {
@@ -280,7 +290,7 @@ export default function ProfileBuilder() {
             setPending((current) => current && { ...current, destinations: event.destinations });
           }
           if (event.type === "profile-preview") {
-            setPending((current) => current && { ...current, dietaryPreview: event.profile.dietaryPreference });
+            setPending((current) => current && { ...current, profilePreview: event.profile });
           }
           if (event.type === "delta") {
             reply += event.text;
@@ -329,8 +339,14 @@ export default function ProfileBuilder() {
     </main>;
   }
 
-  const savedDiet = snapshot?.profile.dietaryPreference;
-  const diet = savedDiet ?? pending?.dietaryPreview;
+  const profile = pending?.profilePreview ?? snapshot?.profile;
+  const diet = profile?.dietaryPreference;
+  const food = profile?.food;
+  const foodEntries = foodFields.flatMap((field) => {
+    const values = food?.[field];
+    return values?.length ? [{ field, values }] : [];
+  });
+  const hasFood = !!diet || foodEntries.length > 0;
   const messages: Message[] = [...(snapshot?.messages ?? [])];
   if (pending) messages.push(
     { role: "user", content: pending.text },
@@ -371,15 +387,23 @@ export default function ProfileBuilder() {
       </section>
       <aside className="profile-panel" id="travel-profile" aria-label="Travel profile">
         <h2>Travel profile</h2>
-        {diet ? <dl><div><dt className="diet-heading"><TravelSticker kind="food" /> Food</dt><dd className="diet-value">
-          {diet === "vegetarian" && <TravelSticker kind="leaf" />}
-          {profileLabel[diet]}
-          {!savedDiet && <small className="saving-indicator" role="status">Saving…</small>}
-        </dd></div></dl> :
-          <section className="empty-food" aria-label="Food preferences">
-            <p className="diet-heading"><TravelSticker kind="food" /> Food</p>
-            <p>Share any dietary preferences in the chat.</p>
-          </section>}
+        <section className={`profile-card${hasFood ? "" : " empty-food"}`} aria-label="Food preferences">
+          <h3><TravelSticker kind="food" /> Food</h3>
+          {hasFood ? <ul className="profile-card-list">
+            {foodEntries.map(({ field, values }) => <li key={field}>
+              <strong>{foodLabels[field]}</strong>
+              <span>{values.map((value) => value.charAt(0).toUpperCase() + value.slice(1)).join(", ")}</span>
+            </li>)}
+            {diet && <li>
+              <strong>Dietary restrictions</strong>
+              <span className="diet-value">
+                {diet === "vegetarian" && <TravelSticker kind="leaf" />}
+                {profileLabel[diet]}
+              </span>
+            </li>}
+          </ul> : <p>Share any dietary preferences in the chat.</p>}
+          {pending?.profilePreview && <small className="saving-indicator" role="status">Saving…</small>}
+        </section>
       </aside>
     </div>
   </main>;

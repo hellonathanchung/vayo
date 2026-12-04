@@ -4,10 +4,10 @@ The written Vayo take-home brief defines the assignment. Nathan’s project requ
 
 ## Product
 
-- Build a single-page Next.js and TypeScript travel profile app with an original Vayo-inspired welcome. “Let’s Vayo” enters the demo as one test traveler, opens a free-text chat, and asks for a destination. Demo entry is credential-free and collects no contact details. Show useful loading and save feedback for chat and profile.
+- Build a single-page Next.js and TypeScript travel profile app with an original Vayo-inspired welcome. “Let’s Vayo” enters the demo as one test traveler and opens a guided free-text chat. Introduce the profile and ask for a starting destination. Use the lookup to ground the first question about a durable profile preference, then guide the traveler through one supported field at a time. Demo entry is credential-free and collects no contact details. Show useful loading and save feedback for chat and profile.
 - Stream real assistant text as it arrives over SSE. Start with a free OpenRouter model, keep the provider and model configurable and credentials server-side, and surface useful configuration and provider failures.
 - Share a typed client/server contract and travel profile schema. Validate user input, model extraction, and persisted data at their boundaries. Save durable preferences, such as dietary needs or pace, and keep one-off trip and group constraints in their conversation. Surface apparent conflicts, including a steakhouse request under a saved vegetarian preference. Preserve the saved value until the traveler confirms a change.
-- Store one shared demo profile and conversation in Supabase Postgres. Resume the same state on reload and show it after demo entry in another browser. The read-only profile is visible alongside desktop chat by default and starts closed at narrower widths. The traveler can close or reopen it, and a save respects that choice. “Reset demo” at the bottom of chat confirms and restores the shared profile and conversation to their starting state.
+- Store one shared demo profile and conversation in Supabase Postgres. Resume the same state on reload and show it after demo entry in another browser. Surface the current conversation UUID in the chat URL. The read-only profile is visible alongside desktop chat by default and starts closed at narrower widths. The traveler can close or reopen it, and a save respects that choice. “Reset demo” at the bottom of chat confirms, clears the profile, and starts a new conversation with a new UUID in the URL.
 - Call `getDestinationInfo(name: string): Promise<DestinationInfo | null>` when the conversation references a specific destination. Seed at least five destinations. Each record has `name`, `bestSeasons` (spring, summer, fall, winter), `knownFor` (string array), `averageDailyBudgetUSD` with numeric `budget`, `midRange`, and `luxury`, and optional `visaNotes`. Use the record to ask an informed follow-up. Return `null` for an unknown destination and acknowledge the gap. The fixture is the only travel data source for the app.
 
 ## Assignment scope cuts
@@ -15,7 +15,7 @@ The written Vayo take-home brief defines the assignment. Nathan’s project requ
 - Assume one demo traveler. Authentication, accounts, additional users, and contact collection are outside this MVP.
 - Use `getDestinationInfo` as the only source of travel facts. External travel data and travel APIs are outside the MVP.
 - Design for desktop and check that smaller widths remain usable. Dedicated mobile polish is outside the assignment.
-- Prioritize the chat-to-profile loop. Bookings, payments, sharing, search history, multiple conversations, group matching, and additional preference UI are outside this checkpoint.
+- Prioritize the chat-to-profile loop. Approved preference expansion covers Food likes, dislikes, allergies, favorites, Interests, Favorite seasons, and Extras for durable travel notes outside the named fields. Bookings, payments, sharing, search history, multiple conversations, and group matching are outside this checkpoint.
 - Keep a few targeted tests for the critical path and consequential failures. The assignment calls for a small working demo and explicit trade-offs within an approximately two-hour budget.
 
 ## Delivery and evidence

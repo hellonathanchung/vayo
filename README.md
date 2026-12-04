@@ -9,7 +9,7 @@ Use Node.js 22 or newer, an API key for your configured model provider, and the 
 1. Run `npm ci`.
 2. On a fresh Supabase project, run the SQL files in `supabase/migrations` in timestamp order. If the baseline migration is already applied, run only [the shared traveler migration](supabase/migrations/20261204065755_shared_demo_traveler.sql).
 3. Copy `.env.example` to `.env.local`. Set `LLM_API_KEY` and set `DATABASE_URL` to the project’s **Transaction pooler** connection string. If the issuer is outside Node’s trust store, add the Supabase CA PEM as `DATABASE_CA_CERT` for certificate and hostname verification. Set `LLM_MODEL` or `LLM_BASE_URL` to change the default OpenRouter model or use another compatible provider.
-4. Run `npm run dev` and open [the local app](http://localhost:3000). Select “Let’s Vayo” and start with a destination such as “Kyoto.” Share a sample preference as the conversation continues. Other browsers see the same demo state. “Reset demo” clears that state after confirmation.
+4. Run `npm run dev` and open [the local app](http://localhost:3000). Select “Let’s Vayo” and name a destination such as “Kyoto.” Use sample preferences because other browsers see the same demo state. “Reset demo” clears that state after confirmation.
 
 Missing provider credentials produce a configuration error in the chat. A key rejected by the provider gives a separate credential error. An interrupted reply leaves the last saved conversation and profile available.
 
@@ -25,8 +25,8 @@ For another Vercel project, configure the GitHub Actions variables `VERCEL_ORG_I
 
 ## Decisions
 
-- This demo uses one fixed traveler and one conversation. Reset rotates the conversation ID and clears the profile and chat in one transaction. A reply started before reset cannot save into the new conversation.
+- This demo uses one fixed traveler and one conversation. The URL shows the current conversation ID. Reset rotates the ID and clears the profile and chat in one transaction. A reply started before reset cannot save into the new conversation.
 - A validated extraction call runs before the reply. The server supplies fixture facts and only emits completion after the streamed reply and its durable preference commit together.
-- The core loop keeps one conversation and one dietary preference. Fixture budgets are illustrative.
+- The profile keeps a dietary restriction and distinct Food likes, dislikes, allergies, and favorites. Fixture budgets are illustrative.
 
 With another day, we’d compare model extraction across more diverse travel messages and test how the deployed app handles quota pressure.
