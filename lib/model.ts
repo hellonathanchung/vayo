@@ -1,7 +1,7 @@
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { z } from "zod";
 import { dietaryPreferenceSchema, type Message, type Profile } from "./contract";
-import { getDestinationInfo } from "./destinations";
+import type { DestinationInfo } from "./destinations";
 import { PublicError } from "./public-error";
 
 const destinationList = z.array(z.string().trim().min(1).max(100)).max(5);
@@ -23,6 +23,7 @@ const defaultModel = "nvidia/nemotron-3.5-super-vl:free";
 const defaultBaseUrl = "https://openrouter.ai/api/v1";
 const incompleteReply = "The travel assistant didn’t finish the reply. Please try again.";
 type PromptMessage = Message | { role: "system"; content: string };
+type DestinationLookup = { name: string; info: DestinationInfo | null };
 
 export function configuredModel() {
   const key = process.env.LLM_API_KEY?.trim();
@@ -58,7 +59,7 @@ export function configuredModel() {
     return response;
   }
 
-  async function prepareReply(message: string, signal: AbortSignal) {
+  async function extractTurn(message: string, signal: AbortSignal) {
     const response = await request([
       { role: "system", content: [
         "Analyze the traveler's latest message. Return a JSON object with destinations and dietaryPreference.",
@@ -77,7 +78,7 @@ export function configuredModel() {
       // shortcut: malformed provider output leaves the profile unchanged until the next turn.
     }
     const profile: Profile = {};
-    if (!extraction?.success) return { destinations: [], profile };
+    if (!extraction?.success) return { names: [], profile };
 
     const declaredPreference = preferenceCandidate.safeParse(extraction.data.dietaryPreference);
     if (declaredPreference.success && message.toLowerCase().includes(declaredPreference.data.evidence.toLowerCase())) {
@@ -85,11 +86,10 @@ export function configuredModel() {
     }
     const namedDestinations = destinationList.safeParse(extraction.data.destinations);
     const names = namedDestinations.success ? [...new Set(namedDestinations.data)] : [];
-    const destinations = await Promise.all(names.map(async (name) => ({ name, info: await getDestinationInfo(name) })));
-    return { destinations, profile };
+    return { names, profile };
   }
 
-  async function* reply(messages: Message[], profile: Profile, destinations: Awaited<ReturnType<typeof prepareReply>>["destinations"], signal: AbortSignal) {
+  async function* reply(messages: Message[], profile: Profile, destinations: DestinationLookup[], signal: AbortSignal) {
     const known = destinations.flatMap(({ info }) => info ? [info] : []);
     const unknown = destinations.filter(({ info }) => info === null).map(({ name }) => name);
     const unmatched: Message[] = unknown.length ? [{
@@ -126,5 +126,5 @@ export function configuredModel() {
     }
   }
 
-  return { prepareReply, reply };
+  return { extractTurn, reply };
 }

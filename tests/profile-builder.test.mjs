@@ -192,19 +192,31 @@ test("a fresh guest signs up, sees Kyoto context stream, and reloads a saved die
   assert.match(stream.headers.get("cache-control"), /no-transform/);
 
   const events = browserEvents(stream.body);
-  let firstDelta;
-  do { firstDelta = (await events.next()).value; } while (firstDelta?.type === "status");
-  assert.deepEqual(firstDelta, { type: "delta", text: firstText });
+  assert.equal((await events.next()).value.type, "status");
+  assert.deepEqual((await events.next()).value, {
+    type: "status", phase: "looking-up", destinations: ["Kyoto"],
+  }, "the server reports checking Kyoto before any reply text");
+  assert.deepEqual((await events.next()).value, {
+    type: "status", phase: "thinking",
+  }, "the lookup status ends after the lookup and before waiting for reply text");
+  assert.deepEqual((await events.next()).value, {
+    type: "profile-preview", profile: { dietaryPreference: "vegetarian" },
+  });
+  assert.deepEqual((await events.next()).value, { type: "delta", text: firstText });
   const beforeCompletion = await app.getProfile(cookie);
   assert.deepEqual((await beforeCompletion.json()).profile, {});
 
   app.finish();
   const rest = [];
   for await (const event of events) rest.push(event);
-  assert.deepEqual(rest, [
-    { type: "delta", text: followUp },
-    { type: "done", profile: { dietaryPreference: "vegetarian" } },
-  ]);
+  assert.equal(rest.length, 2);
+  assert.deepEqual(rest[0], { type: "delta", text: followUp });
+  const { timings, ...receipt } = rest[1];
+  assert.deepEqual(receipt, { type: "done", profile: { dietaryPreference: "vegetarian" }, profileChanged: true });
+  assert.deepEqual(Object.keys(timings).sort(), ["databaseMs", "extractionMs", "firstTextMs", "generationMs", "lookupMs"]);
+  for (const duration of Object.values(timings)) {
+    assert.ok(Number.isFinite(duration) && duration >= 0, "stage duration is a nonnegative number");
+  }
 
   const reloaded = await app.getProfile(cookie);
   assert.equal(reloaded.status, 200);
@@ -217,6 +229,12 @@ test("a fresh guest signs up, sees Kyoto context stream, and reloads a saved die
     { role: "user", content: message },
     { role: "assistant", content: firstText + followUp },
   ]);
+
+  const repeated = await app.chat(cookie);
+  const repeatedEvents = await Array.fromAsync(browserEvents(repeated.body));
+  assert.ok(!repeatedEvents.some(({ type }) => type === "profile-preview"));
+  assert.equal(repeatedEvents.at(-1).type, "done");
+  assert.equal(repeatedEvents.at(-1).profileChanged, false);
 
   const otherCookie = await newGuest(app);
   assert.notEqual(otherCookie, cookie);
@@ -245,7 +263,7 @@ test("missing name and invalid email stay incomplete and return field errors", {
 
 const rejectConversationWrite = `
   create function vayo_app.test_reject_turn() returns trigger language plpgsql as $$
-  begin raise exception 'controlled database write failure'; end;
+  begin return null; end;
   $$;
   create trigger test_reject_turn before update on vayo_app.conversations
     for each row execute function vayo_app.test_reject_turn();
@@ -265,6 +283,9 @@ for (const [failure, options] of [
     const response = await app.chat(cookie);
     assert.equal(response.status, 200);
     const events = await Array.fromAsync(browserEvents(response.body));
+    assert.deepEqual(events.find(({ type }) => type === "profile-preview"), {
+      type: "profile-preview", profile: { dietaryPreference: "vegetarian" },
+    });
     assert.ok(events.some(({ type, text }) => type === "delta" && text === firstText));
     assert.equal(events.at(-1).type, "error");
     assert.ok(!events.some(({ type }) => type === "done"));

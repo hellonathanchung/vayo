@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { chatInputSchema, type ChatEvent, type Message } from "../../../lib/contract";
 import { readSnapshot, saveTurn } from "../../../lib/database";
+import { getDestinationInfo } from "../../../lib/destinations";
 import { configuredModel } from "../../../lib/model";
 import { publicError } from "../../../lib/public-error";
 import { guestSession } from "../../../lib/session";
@@ -30,17 +31,39 @@ export async function POST(request: NextRequest) {
       async start(controller) {
         const emit = (event: ChatEvent) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
         try {
-          emit({ type: "status" });
-          const { destinations, profile } = await model.prepareReply(message.content, signal);
+          emit({ type: "status", phase: "thinking" });
+          const extractionStart = performance.now();
+          const { names, profile } = await model.extractTurn(message.content, signal);
+          const extractionMs = performance.now() - extractionStart;
+
+          if (names.length) emit({ type: "status", phase: "looking-up", destinations: names });
+          const lookupStart = performance.now();
+          const destinations = await Promise.all(names.map(async (name) => ({ name, info: await getDestinationInfo(name) })));
+          const lookupMs = names.length ? performance.now() - lookupStart : 0;
+          if (names.length) emit({ type: "status", phase: "thinking" });
+          if (profile.dietaryPreference && !snapshot.profile.dietaryPreference) {
+            emit({ type: "profile-preview", profile: { dietaryPreference: profile.dietaryPreference } });
+          }
+
+          const modelStart = performance.now();
+          let firstTextAt: number | undefined;
           let reply = "";
           for await (const text of model.reply([...snapshot.messages, message], snapshot.profile, destinations, signal)) {
             reply += text;
+            if (firstTextAt === undefined && text.trim()) firstTextAt = performance.now();
             emit({ type: "delta", text });
           }
-          if (!reply.trim()) throw new Error("Empty model reply");
+          if (firstTextAt === undefined) throw new Error("Empty model reply");
+          const generationMs = performance.now() - firstTextAt;
           signal.throwIfAborted();
-          const savedProfile = await saveTurn(guest.id, [message, { role: "assistant", content: reply }], profile);
-          if (!cancel.signal.aborted && !request.signal.aborted) emit({ type: "done", profile: savedProfile });
+          const databaseStart = performance.now();
+          const result = await saveTurn(guest.id, [message, { role: "assistant", content: reply }], profile);
+          const databaseMs = performance.now() - databaseStart;
+          if (!cancel.signal.aborted && !request.signal.aborted) emit({
+            type: "done",
+            ...result,
+            timings: { extractionMs, lookupMs, firstTextMs: firstTextAt - modelStart, generationMs, databaseMs },
+          });
         } catch (error) {
           if (cancel.signal.aborted || request.signal.aborted) return;
           emit({ type: "error", message: publicError(error, "The chat turn could not be completed. Please try again.") });

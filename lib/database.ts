@@ -44,18 +44,22 @@ export async function signUp(guestId: string, input: SignupInput): Promise<Snaps
   return readSnapshot(guestId);
 }
 
-export async function saveTurn(guestId: string, messages: Message[], candidate: Profile): Promise<Profile> {
+export async function saveTurn(guestId: string, messages: Message[], candidate: Profile) {
   return database().begin(async (tx) => {
     const [row] = await tx`select preferences from vayo_app.profiles where guest_id = ${guestId} for update`;
     const profile = profileSchema.parse(row.preferences);
-    if (candidate.dietaryPreference && !profile.dietaryPreference) {
-      profile.dietaryPreference = candidate.dietaryPreference;
-      await tx`update vayo_app.profiles set preferences = ${tx.json(profile)} where guest_id = ${guestId}`;
+    const newPreference = candidate.dietaryPreference;
+    const profileChanged = !!newPreference && !profile.dietaryPreference;
+    if (profileChanged) {
+      profile.dietaryPreference = newPreference;
+      const update = await tx`update vayo_app.profiles set preferences = ${tx.json(profile)} where guest_id = ${guestId}`;
+      if (update.count !== 1) throw new Error("Profile update affected no guest row.");
     }
-    await tx`
+    const update = await tx`
       update vayo_app.conversations set messages = messages || ${tx.json(messages)}
       where guest_id = ${guestId} and is_intro
     `;
-    return profile;
+    if (update.count !== 1) throw new Error("Conversation update affected no guest row.");
+    return { profile, profileChanged };
   });
 }

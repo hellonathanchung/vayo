@@ -1,7 +1,7 @@
 "use client";
 
 import { EventSourceParserStream } from "eventsource-parser/stream";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { chatEventSchema, snapshotSchema, type Message, type Profile, type SignupErrors, type Snapshot } from "../lib/contract";
 
 const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = {
@@ -12,6 +12,13 @@ const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = 
   kosher: "Kosher",
   "gluten-free": "Gluten-free",
   omnivore: "Omnivore",
+};
+
+type PendingTurn = {
+  text: string;
+  reply: string;
+  status: string;
+  dietaryPreview?: Profile["dietaryPreference"];
 };
 
 function Logo() {
@@ -31,10 +38,13 @@ function WelcomePreview() {
   </div>;
 }
 
-function ChatMessage({ message }: { message: Message }) {
+function ChatMessage({ message, status, saved }: { message: Message; status?: string; saved?: boolean }) {
   return <div className={`chat-message ${message.role}`}>
     {message.role === "assistant" && <span className="chat-avatar" aria-hidden="true">V</span>}
-    <p>{message.content}</p>
+    {message.role === "assistant" ? <div className="reply-body">
+      {status && !message.content.trim() ? <p className="thinking" role="status"><span aria-hidden="true" />{status}</p> : <p>{message.content}</p>}
+      {saved && <small className="save-receipt"><span aria-hidden="true">✓</span> Saved to profile</small>}
+    </div> : <p>{message.content}</p>}
   </div>;
 }
 
@@ -45,9 +55,12 @@ export default function ProfileBuilder() {
   const [signingUp, setSigningUp] = useState(false);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState<{ text: string; reply: string }>();
+  const [pending, setPending] = useState<PendingTurn>();
+  const [savedReplyIndex, setSavedReplyIndex] = useState<number>();
   const [profileOpen, setProfileOpen] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
+  const [showJump, setShowJump] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
   const composer = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -70,13 +83,32 @@ export default function ProfileBuilder() {
     const viewport = window.visualViewport;
     function resize() {
       if (viewport) document.documentElement.style.setProperty("--chat-height", `${viewport.height}px`);
+      const chat = scroller.current;
+      if (chat && following.current) chat.scrollTop = chat.scrollHeight;
     }
     viewport?.addEventListener("resize", resize);
     resize();
     return () => { abort.abort(); viewport?.removeEventListener("resize", resize); };
   }, []);
 
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [snapshot?.messages, pending]);
+  useLayoutEffect(() => {
+    const chat = scroller.current;
+    if (chat && following.current) chat.scrollTop = chat.scrollHeight;
+  }, [screen, snapshot?.messages, pending, profileOpen, showJump, error]);
+
+  function trackScroll() {
+    const chat = scroller.current;
+    if (!chat) return;
+    following.current = chat.scrollHeight - chat.clientHeight - chat.scrollTop <= 12;
+    setShowJump(!following.current);
+  }
+
+  function jumpToLatest() {
+    following.current = true;
+    setShowJump(false);
+    const chat = scroller.current;
+    if (chat) chat.scrollTop = chat.scrollHeight;
+  }
 
   async function signup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -109,8 +141,9 @@ export default function ProfileBuilder() {
     if (!text || pending) return;
     setError("");
     setDraft("");
-    setPending({ text, reply: "" });
-    composer.current?.focus();
+    setPending({ text, reply: "", status: "Thinking…" });
+    composer.current?.focus({ preventScroll: true });
+    const replyIndex = (snapshot?.messages.length ?? 0) + 1;
     let reply = "";
     try {
       const response = await fetch("/api/chat", {
@@ -127,14 +160,23 @@ export default function ProfileBuilder() {
           if (frame.done) throw new Error("The reply was interrupted. Please try again.");
           const event = chatEventSchema.parse(JSON.parse(frame.value.data));
           if (event.type === "error") throw new Error(event.message);
+          if (event.type === "status") {
+            const status = event.phase === "looking-up" ? `Checking ${event.destinations.join(", ")}…` : "Thinking…";
+            setPending((current) => current && { ...current, status });
+          }
+          if (event.type === "profile-preview") {
+            setPending((current) => current && { ...current, dietaryPreview: event.profile.dietaryPreference });
+          }
           if (event.type === "delta") {
             reply += event.text;
-            setPending({ text, reply });
+            setPending((current) => current && { ...current, reply: current.reply + event.text });
           }
           if (event.type === "done") {
             setSnapshot((current) => current && ({ ...current, profile: event.profile, messages: [
               ...current.messages, { role: "user", content: text }, { role: "assistant", content: reply },
             ] }));
+            if (event.profileChanged) setSavedReplyIndex(replyIndex);
+            setPending(undefined);
             break;
           }
         }
@@ -145,7 +187,6 @@ export default function ProfileBuilder() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Couldn’t send the message.");
       setDraft((current) => current || text);
-    } finally {
       setPending(undefined);
     }
   }
@@ -183,7 +224,10 @@ export default function ProfileBuilder() {
     </main>;
   }
 
-  const diet = snapshot?.profile.dietaryPreference;
+  const savedDiet = snapshot?.profile.dietaryPreference;
+  const diet = savedDiet ?? pending?.dietaryPreview;
+  const messages: Message[] = [...(snapshot?.messages ?? [])];
+  if (pending) messages.push({ role: "user", content: pending.text }, { role: "assistant", content: pending.reply });
   return <main className="chat-frame">
     <header className="chat-header">
       <Logo />
@@ -194,18 +238,16 @@ export default function ProfileBuilder() {
     </header>
     <div className={`chat-layout${diet ? " has-profile" : ""}${profileOpen ? " profile-open" : ""}`}>
       <section className="conversation" aria-label="Travel chat">
-        <div className="message-scroll">
+        <div className="message-scroll" ref={scroller} onScroll={trackScroll}>
           <div className="message-column" role="log" aria-label="Conversation" aria-busy={!!pending}>
-            {snapshot?.messages.map((message, index) => <ChatMessage key={index} message={message} />)}
-            {pending && <>
-              <ChatMessage message={{ role: "user", content: pending.text }} />
-              {pending.reply ? <ChatMessage message={{ role: "assistant", content: pending.reply }} /> :
-                <div className="chat-message assistant" role="status"><span className="chat-avatar" aria-hidden="true">V</span><span className="thinking">Thinking…</span></div>}
-            </>}
-            <div ref={end} />
+            {messages.map((message, index) => <ChatMessage key={index} message={message}
+              status={index === messages.length - 1 ? pending?.status : undefined}
+              saved={index === savedReplyIndex}
+            />)}
           </div>
         </div>
         <div className="composer-area">
+          {showJump && <button type="button" className="jump-latest" onClick={jumpToLatest}>Jump to latest <span aria-hidden="true">↓</span></button>}
           {error && <p className="field-error composer-error" role="alert">{error}</p>}
           <form className="composer" onSubmit={send}>
             <label className="visually-hidden" htmlFor="message">Message Vayo</label>
@@ -220,7 +262,11 @@ export default function ProfileBuilder() {
       </section>
       <aside className="profile-panel" id="travel-profile" aria-label="Travel profile">
         <h2>Travel profile</h2>
-        {diet ? <dl><div><dt>Dietary preference</dt><dd>{profileLabel[diet]}</dd></div></dl> :
+        {diet ? <dl><div><dt>Dietary preference</dt><dd className="diet-value">
+          {diet === "vegetarian" && <span className="diet-leaf" aria-hidden="true">🍃</span>}
+          {profileLabel[diet]}
+          {!savedDiet && <small className="saving-indicator" role="status">Saving…</small>}
+        </dd></div></dl> :
           <p>Preferences you share will show up here.</p>}
       </aside>
     </div>

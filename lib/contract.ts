@@ -21,9 +21,24 @@ export const signupInputSchema = z.object({
 }).strict();
 export const chatInputSchema = z.object({ message: z.string().trim().min(1) }).strict();
 export const chatEventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("status") }),
+  z.discriminatedUnion("phase", [
+    z.object({ type: z.literal("status"), phase: z.literal("thinking") }),
+    z.object({ type: z.literal("status"), phase: z.literal("looking-up"), destinations: z.array(z.string()).min(1) }),
+  ]),
+  z.object({ type: z.literal("profile-preview"), profile: z.object({ dietaryPreference: dietaryPreferenceSchema }) }),
   z.object({ type: z.literal("delta"), text: z.string() }),
-  z.object({ type: z.literal("done"), profile: profileSchema }),
+  z.object({
+    type: z.literal("done"),
+    profile: profileSchema,
+    profileChanged: z.boolean(),
+    timings: z.object({
+      extractionMs: z.number().nonnegative(),
+      lookupMs: z.number().nonnegative(),
+      firstTextMs: z.number().nonnegative(),
+      generationMs: z.number().nonnegative(),
+      databaseMs: z.number().nonnegative(),
+    }),
+  }),
   z.object({ type: z.literal("error"), message: z.string() }),
 ]);
 
