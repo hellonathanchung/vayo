@@ -4,23 +4,28 @@ import { readSnapshot, saveTurn } from "../../../lib/database";
 import { getDestinationInfo } from "../../../lib/destinations";
 import { configuredModel } from "../../../lib/model";
 import { publicError } from "../../../lib/public-error";
-import { guestSession } from "../../../lib/session";
 
 export async function POST(request: NextRequest) {
-  const guest = guestSession(request);
   const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (type !== "application/json") {
-    return guest.respond(NextResponse.json({ message: "Send a JSON chat message." }, { status: 415 }));
+    return NextResponse.json({ message: "Send a JSON chat message." }, { status: 415 });
   }
   const input = chatInputSchema.safeParse(await request.json().catch(() => null));
   if (!input.success) {
-    return guest.respond(NextResponse.json({ message: "Enter a message to continue." }, { status: 400 }));
+    return NextResponse.json({ message: "Send a message with the current conversation ID." }, { status: 400 });
   }
 
   try {
-    const snapshot = await readSnapshot(guest.id);
-    if (!snapshot.name) {
-      return guest.respond(NextResponse.json({ message: "Complete demo signup to start chatting." }, { status: 403 }));
+    const snapshot = await readSnapshot();
+    const conversationId = snapshot.conversationId;
+    if (!conversationId) {
+      return NextResponse.json({ message: "Enter the demo to start chatting." }, { status: 403 });
+    }
+    if (input.data.conversationId !== conversationId) {
+      return NextResponse.json({
+        message: "The demo was reset. Review the conversation and send your message again.",
+        snapshot,
+      }, { status: 409, headers: { "Cache-Control": "no-store" } });
     }
     const model = configuredModel();
     const message: Message = { role: "user", content: input.data.message };
@@ -57,7 +62,7 @@ export async function POST(request: NextRequest) {
           const generationMs = performance.now() - firstTextAt;
           signal.throwIfAborted();
           const databaseStart = performance.now();
-          const result = await saveTurn(guest.id, [message, { role: "assistant", content: reply }], profile);
+          const result = await saveTurn(conversationId, [message, { role: "assistant", content: reply }], profile);
           const databaseMs = performance.now() - databaseStart;
           if (!cancel.signal.aborted && !request.signal.aborted) emit({
             type: "done",
@@ -73,10 +78,10 @@ export async function POST(request: NextRequest) {
       },
       cancel() { cancel.abort(); },
     });
-    return guest.respond(new NextResponse(stream, {
+    return new NextResponse(stream, {
       headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "private, no-store, no-transform" },
-    }));
+    });
   } catch (error) {
-    return guest.respond(NextResponse.json({ message: publicError(error, "The chat is unavailable. Please try again.") }, { status: 503 }));
+    return NextResponse.json({ message: publicError(error, "The chat is unavailable. Please try again.") }, { status: 503 });
   }
 }

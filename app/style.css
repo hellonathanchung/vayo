@@ -95,20 +95,6 @@ dd { margin: .2rem 0 0; font-weight: 650; }
 
 .text-button { padding: .4rem 0; border: 0; background: transparent; color: var(--green); font-weight: 650; }
 .text-button:hover { text-decoration: underline; }
-.back-button { margin-bottom: 1.25rem; }
-.signup-form { max-width: 24rem; display: grid; gap: .55rem; }
-.signup-form label { margin-top: .3rem; font-weight: 650; }
-.signup-form input {
-  width: 100%;
-  min-height: 3rem;
-  padding: .65rem .85rem;
-  border: 1px solid #aeb8ab;
-  border-radius: .65rem;
-  background: var(--white);
-  color: var(--ink);
-}
-.signup-form button { justify-self: start; margin-top: .45rem; }
-.form-note { margin: .4rem 0 0; color: var(--muted); font-size: .875rem; }
 .field-error { margin: 0; color: #8d302a; font-size: .9rem; }
 .skeleton-group { display: grid; gap: .9rem; }
 .skeleton { height: 1.65rem; border-radius: .55rem; background: #e0e6da; }
@@ -135,6 +121,7 @@ dd { margin: .2rem 0 0; font-weight: 650; }
 .save-receipt { display: block; margin-top: .55rem; color: var(--green); font-size: .84rem; }
 .composer-area { padding: .55rem clamp(1rem, 5vw, 3rem) max(1rem, env(safe-area-inset-bottom)); background: var(--white); }
 .composer, .composer-error { max-width: 43rem; margin: 0 auto; }
+.reset-demo { display: block; margin: .2rem auto 0; font-size: .8rem; }
 .jump-latest { display: flex; align-items: center; gap: .35rem; min-height: 2rem; margin: 0 auto .4rem; padding: .25rem .65rem; border: 1px solid #c9d3c5; border-radius: 2rem; background: var(--white); color: var(--green); font-size: .8rem; font-weight: 650; }
 .jump-latest:hover { background: #edf3e9; }
 .composer-error { margin-bottom: .5rem; }

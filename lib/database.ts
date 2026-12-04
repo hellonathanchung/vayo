@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
-import { profileSchema, snapshotSchema, type Message, type Profile, type SignupInput, type Snapshot } from "./contract";
+import { profileSchema, snapshotSchema, type Message, type Profile, type Snapshot } from "./contract";
 import { PublicError } from "./public-error";
 
 let sql: ReturnType<typeof postgres> | undefined;
+const demoTravelerId = "766df959-273b-4e1e-adaa-b80e7b21ccce";
+const demoName = "Demo Traveler";
+const greeting: Message = { role: "assistant", content: `Hi ${demoName}! Where are you thinking of going?` };
 
 function database() {
   const url = process.env.DATABASE_URL;
@@ -16,50 +19,63 @@ function database() {
   });
 }
 
-export async function readSnapshot(guestId: string): Promise<Snapshot> {
+export async function readSnapshot(): Promise<Snapshot> {
   const [row] = await database()`
-    select s.name, p.preferences as profile, c.id as "conversationId", c.messages
-    from vayo_app.signups s
-    join vayo_app.profiles p on p.guest_id = s.guest_id
-    join vayo_app.conversations c on c.guest_id = s.guest_id and c.is_intro
-    where s.guest_id = ${guestId}
+    select p.preferences as profile, c.id as "conversationId", c.messages
+    from vayo_app.profiles p
+    join vayo_app.conversations c on c.guest_id = p.guest_id and c.is_intro
+    where p.guest_id = ${demoTravelerId}
   `;
-  return snapshotSchema.parse(row ?? { name: null, profile: {}, messages: [], conversationId: null });
+  return snapshotSchema.parse(row ? { ...row, name: demoName } : { name: null, profile: {}, messages: [], conversationId: null });
 }
 
-export async function signUp(guestId: string, input: SignupInput): Promise<Snapshot> {
+export async function enterDemo(): Promise<Snapshot> {
+  const existing = await readSnapshot();
+  if (existing.conversationId) return existing;
   await database().begin(async (tx) => {
     await tx`
-      insert into vayo_app.signups (guest_id, name, email) values (${guestId}, ${input.name}, ${input.email})
+      insert into vayo_app.signups (guest_id, name) values (${demoTravelerId}, ${demoName})
       on conflict do nothing
     `;
-    const [{ name }] = await tx`select name from vayo_app.signups where guest_id = ${guestId}`;
-    const greeting: Message = { role: "assistant", content: `Hi ${name}! Where are you thinking of going?` };
-    await tx`insert into vayo_app.profiles (guest_id) values (${guestId}) on conflict do nothing`;
+    await tx`insert into vayo_app.profiles (guest_id) values (${demoTravelerId}) on conflict do nothing`;
     await tx`
       insert into vayo_app.conversations (id, guest_id, messages)
-      values (${randomUUID()}, ${guestId}, ${tx.json([greeting])}) on conflict do nothing
+      values (${randomUUID()}, ${demoTravelerId}, ${tx.json([greeting])}) on conflict do nothing
     `;
   });
-  return readSnapshot(guestId);
+  return readSnapshot();
 }
 
-export async function saveTurn(guestId: string, messages: Message[], candidate: Profile) {
+export async function resetDemo(): Promise<Snapshot> {
   return database().begin(async (tx) => {
-    const [row] = await tx`select preferences from vayo_app.profiles where guest_id = ${guestId} for update`;
+    const profile = await tx`update vayo_app.profiles set preferences = '{}'::jsonb where guest_id = ${demoTravelerId}`;
+    if (profile.count !== 1) throw new Error("Demo profile is missing.");
+    const conversationId = randomUUID();
+    const conversation = await tx`
+      update vayo_app.conversations set id = ${conversationId}, messages = ${tx.json([greeting])}
+      where guest_id = ${demoTravelerId} and is_intro
+    `;
+    if (conversation.count !== 1) throw new Error("Demo conversation is missing.");
+    return { name: demoName, conversationId, profile: {}, messages: [greeting] };
+  });
+}
+
+export async function saveTurn(conversationId: string, messages: Message[], candidate: Profile) {
+  return database().begin(async (tx) => {
+    const [row] = await tx`select preferences from vayo_app.profiles where guest_id = ${demoTravelerId} for update`;
     const profile = profileSchema.parse(row.preferences);
     const newPreference = candidate.dietaryPreference;
     const profileChanged = !!newPreference && !profile.dietaryPreference;
     if (profileChanged) {
       profile.dietaryPreference = newPreference;
-      const update = await tx`update vayo_app.profiles set preferences = ${tx.json(profile)} where guest_id = ${guestId}`;
-      if (update.count !== 1) throw new Error("Profile update affected no guest row.");
+      const update = await tx`update vayo_app.profiles set preferences = ${tx.json(profile)} where guest_id = ${demoTravelerId}`;
+      if (update.count !== 1) throw new Error("Demo profile update affected no row.");
     }
     const update = await tx`
       update vayo_app.conversations set messages = messages || ${tx.json(messages)}
-      where guest_id = ${guestId} and is_intro
+      where guest_id = ${demoTravelerId} and id = ${conversationId}
     `;
-    if (update.count !== 1) throw new Error("Conversation update affected no guest row.");
+    if (update.count !== 1) throw new PublicError("The reply could not be saved. Refresh the demo and try again.");
     return { profile, profileChanged };
   });
 }

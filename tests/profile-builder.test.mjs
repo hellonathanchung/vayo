@@ -10,8 +10,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
 const message = "I’m vegetarian and thinking about Kyoto.";
-const guestName = "Avery";
-const guestEmail = "avery@example.test";
+const demoName = "Demo Traveler";
 const firstText = "Kyoto is known for shojin ryori, a vegetarian temple cuisine.";
 const followUp = " Would you like to try it on your trip?";
 const migrations = new URL("../supabase/migrations/", import.meta.url);
@@ -90,10 +89,6 @@ function modelFixture(interrupted) {
       let input = "";
       for await (const chunk of request) input += chunk;
       const body = JSON.parse(input);
-      if (body.messages.some(({ content }) => content.includes(guestEmail))) {
-        response.writeHead(422).end(JSON.stringify({ error: { message: "Signup email reached the model." } }));
-        return;
-      }
       if (!body.stream) {
         response.setHeader("Content-Type", "application/json");
         response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({
@@ -148,45 +143,39 @@ async function fixture(t, { interrupted, dbSetup } = {}) {
   t.after(async () => { await app.stop(); await database.stop(); });
   return {
     finish: model.finish,
-    getProfile: (cookie) => fetch(`${app.origin}/api/profile`, { headers: cookie ? { Cookie: cookie } : undefined }),
-    signup: (cookie, name = guestName, email = guestEmail) => post(app.origin, "signup", cookie, { name, email }),
-    chat: (cookie) => post(app.origin, "chat", cookie, { message }),
+    getProfile: () => fetch(`${app.origin}/api/profile`),
+    enter: () => post(app.origin, "demo", {}),
+    reset: () => post(app.origin, "demo/reset", {}),
+    chat: (conversationId) => post(app.origin, "chat", { message, conversationId }),
   };
 }
 
-function post(origin, route, cookie, body) {
+function post(origin, route, body) {
   return fetch(`${origin}/api/${route}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Cookie: cookie },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10_000),
   });
 }
 
-async function newGuest(app) {
-  const firstRead = await app.getProfile();
-  assert.equal(firstRead.status, 200, "a fresh browser can start its travel profile");
-  const cookieHeader = firstRead.headers.get("set-cookie");
-  assert.match(cookieHeader ?? "", /HttpOnly/i);
-  const anonymous = await firstRead.json();
-  assert.deepEqual(anonymous, { name: null, conversationId: null, profile: {}, messages: [] });
-  return cookieHeader.split(";")[0];
+async function enterDemo(app) {
+  const response = await app.enter();
+  assert.equal(response.status, 200, "a fresh browser can enter the demo in one click");
+  assert.equal(response.headers.get("set-cookie"), null, "demo entry does not create a guest session");
+  return response.json();
 }
 
-test("a fresh guest signs up, sees Kyoto context stream, and reloads a saved dietary preference", { timeout: 25_000 }, async (t) => {
+test("a browser enters the shared demo, sees Kyoto stream, and reloads the saved preference", { timeout: 25_000 }, async (t) => {
   const app = await fixture(t);
-  const cookie = await newGuest(app);
-  const signup = await app.signup(cookie);
-  assert.equal(signup.status, 200, "a fresh browser can sign up for the demo");
-  const signedUp = await signup.json();
-  assert.equal(signedUp.name, guestName);
-  assert.equal(signedUp.messages.length, 1);
-  const [greeting] = signedUp.messages;
+  const initial = await enterDemo(app);
+  assert.equal(initial.name, demoName);
+  assert.equal(initial.messages.length, 1);
+  const [greeting] = initial.messages;
   assert.equal(greeting.role, "assistant");
-  assert.match(greeting.content, /Avery.*where.*go/i);
-  assert.ok(!JSON.stringify(signedUp).includes(guestEmail));
+  assert.match(greeting.content, /Demo Traveler.*where.*go/i);
 
-  const stream = await app.chat(cookie);
+  const stream = await app.chat(initial.conversationId);
   assert.equal(stream.status, 200);
   assert.match(stream.headers.get("content-type"), /^text\/event-stream/);
   assert.match(stream.headers.get("cache-control"), /no-transform/);
@@ -203,7 +192,7 @@ test("a fresh guest signs up, sees Kyoto context stream, and reloads a saved die
     type: "profile-preview", profile: { dietaryPreference: "vegetarian" },
   });
   assert.deepEqual((await events.next()).value, { type: "delta", text: firstText });
-  const beforeCompletion = await app.getProfile(cookie);
+  const beforeCompletion = await app.getProfile();
   assert.deepEqual((await beforeCompletion.json()).profile, {});
 
   app.finish();
@@ -218,11 +207,10 @@ test("a fresh guest signs up, sees Kyoto context stream, and reloads a saved die
     assert.ok(Number.isFinite(duration) && duration >= 0, "stage duration is a nonnegative number");
   }
 
-  const reloaded = await app.getProfile(cookie);
+  const reloaded = await app.getProfile();
   assert.equal(reloaded.status, 200);
   const snapshot = await reloaded.json();
-  assert.equal(snapshot.name, guestName);
-  assert.ok(!JSON.stringify(snapshot).includes(guestEmail));
+  assert.equal(snapshot.name, demoName);
   assert.deepEqual(snapshot.profile, { dietaryPreference: "vegetarian" });
   assert.deepEqual(snapshot.messages, [
     greeting,
@@ -230,35 +218,44 @@ test("a fresh guest signs up, sees Kyoto context stream, and reloads a saved die
     { role: "assistant", content: firstText + followUp },
   ]);
 
-  const repeated = await app.chat(cookie);
+  assert.deepEqual(await enterDemo(app), snapshot, "another browser enters the same shared chat and profile");
+
+  const repeated = await app.chat(initial.conversationId);
   const repeatedEvents = await Array.fromAsync(browserEvents(repeated.body));
   assert.ok(!repeatedEvents.some(({ type }) => type === "profile-preview"));
   assert.equal(repeatedEvents.at(-1).type, "done");
   assert.equal(repeatedEvents.at(-1).profileChanged, false);
 
-  const otherCookie = await newGuest(app);
-  assert.notEqual(otherCookie, cookie);
-  const otherSignup = await app.signup(otherCookie, "Riley", "riley@example.test");
-  assert.equal(otherSignup.status, 200);
-  const other = await otherSignup.json();
-  assert.notEqual(other.conversationId, snapshot.conversationId);
-  assert.equal(other.name, "Riley");
-  assert.deepEqual(other.profile, {});
-  assert.equal(other.messages.length, 1);
-  assert.match(other.messages[0].content, /Riley.*where.*go/i);
+  const reset = await app.reset();
+  assert.equal(reset.status, 200);
+  const resetSnapshot = await reset.json();
+  assert.notEqual(resetSnapshot.conversationId, initial.conversationId);
+  assert.deepEqual(resetSnapshot, { ...initial, conversationId: resetSnapshot.conversationId });
+  assert.deepEqual(await (await app.getProfile()).json(), resetSnapshot);
 });
 
-test("missing name and invalid email stay incomplete and return field errors", { timeout: 25_000 }, async (t) => {
+test("a reply started before reset cannot restore the cleared shared conversation or profile", { timeout: 25_000 }, async (t) => {
   const app = await fixture(t);
-  const cookie = await newGuest(app);
-  const signup = await app.signup(cookie, " ", "not-an-email");
-  assert.equal(signup.status, 400);
-  assert.deepEqual((await signup.json()).fieldErrors, {
-    name: ["Enter your name."],
-    email: ["Enter a valid email address."],
-  });
-  assert.equal((await (await app.getProfile(cookie)).json()).name, null);
-  assert.equal((await app.chat(cookie)).status, 403);
+  const initial = await enterDemo(app);
+  const stream = await app.chat(initial.conversationId);
+  assert.equal(stream.status, 200);
+  const events = browserEvents(stream.body);
+  let firstDelta;
+  do { firstDelta = (await events.next()).value; } while (firstDelta && firstDelta.type !== "delta");
+  assert.deepEqual(firstDelta, { type: "delta", text: firstText });
+
+  const reset = await app.reset();
+  assert.equal(reset.status, 200);
+  const cleared = await reset.json();
+  assert.notEqual(cleared.conversationId, initial.conversationId);
+  const stale = await app.chat(initial.conversationId);
+  assert.equal(stale.status, 409, "the old conversation ID is rejected after reset");
+  assert.deepEqual((await stale.json()).snapshot, cleared);
+  app.finish();
+  const remaining = await Array.fromAsync(events);
+  assert.equal(remaining.at(-1).type, "error");
+  assert.ok(!remaining.some(({ type }) => type === "done"));
+  assert.deepEqual(await (await app.getProfile()).json(), cleared);
 });
 
 const rejectConversationWrite = `
@@ -275,12 +272,9 @@ for (const [failure, options] of [
 ]) {
   test(`${failure} leaves the prior chat and profile unchanged`, { timeout: 25_000 }, async (t) => {
     const app = await fixture(t, options);
-    const cookie = await newGuest(app);
-    const signup = await app.signup(cookie);
-    assert.equal(signup.status, 200);
-    const before = await signup.json();
+    const before = await enterDemo(app);
     app.finish();
-    const response = await app.chat(cookie);
+    const response = await app.chat(before.conversationId);
     assert.equal(response.status, 200);
     const events = await Array.fromAsync(browserEvents(response.body));
     assert.deepEqual(events.find(({ type }) => type === "profile-preview"), {
@@ -289,6 +283,6 @@ for (const [failure, options] of [
     assert.ok(events.some(({ type, text }) => type === "delta" && text === firstText));
     assert.equal(events.at(-1).type, "error");
     assert.ok(!events.some(({ type }) => type === "done"));
-    assert.deepEqual(await (await app.getProfile(cookie)).json(), before);
+    assert.deepEqual(await (await app.getProfile()).json(), before);
   });
 }

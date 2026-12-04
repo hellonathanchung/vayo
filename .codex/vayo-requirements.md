@@ -4,18 +4,25 @@ The written Vayo take-home brief defines the assignment. Nathan’s project requ
 
 ## Product
 
-- Build a single-page Next.js and TypeScript travel profile app with an original Vayo-inspired welcome. “Let’s Vayo” opens a demo signup form that requires a name and valid email. Successful signup opens one free-text chat immediately. The first conversation greets the traveler by name and asks for a destination. Support multiple saved conversations by ID under one guest profile. Show loading states and skeletons for chat and profile.
+- Build a single-page Next.js and TypeScript travel profile app with an original Vayo-inspired welcome. “Let’s Vayo” enters the demo as one test traveler, opens a free-text chat, and asks for a destination. Demo entry is credential-free and collects no contact details. Show useful loading and save feedback for chat and profile.
 - Stream real assistant text as it arrives over SSE. Start with a free OpenRouter model, keep the provider and model configurable and credentials server-side, and surface useful configuration and provider failures.
 - Share a typed client/server contract and travel profile schema. Validate user input, model extraction, and persisted data at their boundaries. Save durable preferences, such as dietary needs or pace, and keep one-off trip and group constraints in their conversation. Surface apparent conflicts, including a steakhouse request under a saved vegetarian preference. Preserve the saved value until the traveler confirms a change.
-- Store demo signup details, the profile, and conversations in Supabase Postgres. Scope reads and writes to the same browser guest session. Keep the email in the signup record and use only the name in chat and model requests. Resume chat on reload and isolate independent browser sessions. The read-only profile opens alongside desktop chat after the first save. On phones, keep the profile accessible and the composer usable with the keyboard open.
+- Store one shared demo profile and conversation in Supabase Postgres. Resume the same state on reload and show it after demo entry in another browser. The read-only profile opens alongside desktop chat after the first save. Keep the chat and profile usable at smaller widths. “Reset demo” at the bottom of chat confirms and restores the shared profile and conversation to their starting state.
 - Call `getDestinationInfo(name: string): Promise<DestinationInfo | null>` when the conversation references a specific destination. Seed at least five destinations. Each record has `name`, `bestSeasons` (spring, summer, fall, winter), `knownFor` (string array), `averageDailyBudgetUSD` with numeric `budget`, `midRange`, and `luxury`, and optional `visaNotes`. Use the record to ask an informed follow-up. Return `null` for an unknown destination and acknowledge the gap. The fixture is the only travel data source for the app.
-- After the core flow, consider suggested answers for one or two follow-ups, with an option to send by tap or number key. “Other” focuses text input; all answers use the same conversation and profile flow. Preference icons or badges are optional. Group matching is future context. Accounts, external travel APIs, bookings, payments, and sharing are outside the assignment.
+
+## Assignment scope cuts
+
+- Assume one demo traveler. Authentication, accounts, additional users, and contact collection are outside this MVP.
+- Use `getDestinationInfo` as the only source of travel facts. External travel data and travel APIs are outside the MVP.
+- Design for desktop and check that smaller widths remain usable. Dedicated mobile polish is outside the assignment.
+- Prioritize the chat-to-profile loop. Bookings, payments, sharing, search history, multiple conversations, group matching, and additional preference UI are outside this checkpoint.
+- Keep a few targeted tests for the critical path and consequential failures. The assignment calls for a small working demo and explicit trade-offs within an approximately two-hour budget.
 
 ## Delivery and evidence
 
 - Deliver a working Vercel URL and a public GitHub or GitLab repo. Get Nathan’s approval before changing hosted resources, applying hosted migrations, or publishing. Commit database migrations and an `.env.example` with placeholders.
 - Verify the README from a clean checkout in under five minutes. Document the provider, environment variables, credential errors, decisions, trade-offs, scope cuts, known gaps, and what another day would buy.
-- The first end-to-end slice starts at demo signup, streams a grounded Kyoto follow-up, saves a stated dietary preference, and restores the chat and preference on reload at desktop and phone widths. Later slices cover unknown destinations, invalid extraction, and conflict confirmation. Smoke-test signup, real chunks before completion, Kyoto grounding, persistent Supabase data, and separate guest profiles on the deployed URL.
+- The end-to-end demo enters as the test traveler, streams a grounded Kyoto follow-up, saves a stated dietary preference, and restores the chat and preference on reload. Verify it on desktop with a smaller-width check, and verify the deployed URL with real chunks, Kyoto grounding, and Supabase persistence. Include a focused check for unknown destinations, invalid extraction, and conflict confirmation.
 - Preserve full, genuine transcripts in order for all relevant sessions and tools. Include approved spec files, and record 5 to 10 annotated prompts plus a reflection in `PROCESS.md`. Capture Nathan’s choices and manual review, verification and gaps, cuts, next-time changes, and considerations for 10,000 requests an hour. Track actual time against the approximately two-hour assignment and explain any overrun.
 
 ## Workflow gates

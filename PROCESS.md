@@ -57,3 +57,25 @@
 - All four public HTTP tests passed, including invalid signup, guest isolation, interruption, and rollback after a failed conversation write. Type checking, the production build, and desktop and phone-width browser checks passed against the tested files. The phone check used a shortened viewport to simulate the space taken by the keyboard. Deployed Vercel, OpenRouter, and Supabase smoke verification is pending.
 - The brief and Ponytail reviewers found no blocking issue after the HTTP coverage was added. The app checkpoint was pushed to the private repository and the remote commit was verified.
 - The observed verification window from isolated browser setup through the slice commit was about 8 minutes of elapsed time. Earlier work and overlapping review time are tracked separately.
+
+
+## Protected Vercel smoke test
+
+- Nathan approved the checked-in migration and a protected Preview. Vercel required the first deployment to use its Production environment, so Nathan approved staging commit `48dea46` with automatic domain assignment skipped. Vercel reported a ready, authenticated deployment with no assigned production URL.
+- Desktop signup passed. The browser received 12 nonblank SSE deltas from OpenRouter. The first text arrived at 5,979 ms and the `done` event arrived at 6,957 ms. The Kyoto reply mentioned shojin ryori, a seeded detail. OpenRouter logged two successful Nemotron 3.5 Super VL free calls for the Vayo key at the test time, both at $0.00.
+- Reload restored the Kyoto conversation and vegetarian preference. An independent phone-width browser started with an empty chat and profile and signed up into a different conversation. A targeted Supabase read confirmed the first guest had three messages and vegetarian saved. The other guest had only its greeting and an empty profile. The two synthetic signups remain for inspection.
+- The Vercel CLI created an automation secret during the check. It was revoked and the staged deployment still challenged unauthenticated requests. The browser trace is under `work/verification/vercel-live-smoke-48dea46.json`.
+- The recorded browser run started at 10:47:20 p.m. Pacific on December 3, 2026 and completed about 13 seconds later. Preparation time is tracked separately.
+
+## Scope correction after the first live smoke test
+
+- Nathan tightened the scope to match the brief and chose one shared credential-free demo traveler across browsers. The name and email form, extra conversations, and mobile polish were cut. He asked for a Reset demo button so the same shared state can be used for repeated reviews.
+- Nathan approved a focused chat responsiveness slice and asked for Kyoto timing evidence before optimization. The desktop and narrow-width browser checks passed with the controlled provider. The older protected deployment measured 5.979 seconds to the first SSE text and 6.957 seconds to completion. The revised shared demo will provide the per-stage breakdown after an approved deployment.
+- Nathan also asked for a follow-up that learns favorite seasons and interests, then connects those saved preferences to the destination fixture. He wants the chat to surface relevant matches and offer the fixture’s optional visa note. That follow-up is queued for its own spec and acceptance checks.
+
+## Shared demo checkpoint
+
+- The entry test failed at the missing demo endpoint before implementation. The final four HTTP tests passed with the real migrations and a disposable Postgres engine. They verify shared entry and Kyoto, reset during generation and rejection of a stale send, interrupted generation, and rollback after a failed write.
+- Both reviewers checked the shared demo. The Ponytail review identified an old tab that could submit against the new conversation after reset. Codex added the visible conversation ID to the typed request, returned a fresh snapshot with 409 for a stale ID before model work, and retained the transaction guard for resets during generation. Both reviewers cleared the fix.
+- The local browser pass covered desktop and a narrower width. It exercised Kyoto, Lisbon, and an unseeded place with the controlled model. Two browser contexts shared saved state. Canceling reset preserved it, confirming reset cleared it, and the stale tab refreshed while retaining its draft. The local browser timings harness also collected all five server spans and first text, last text, and save confirmation.
+- Nathan approved the additive hosted migration, staging under existing Vercel protection, and reset of the synthetic shared profile between three live timing trials. The build chat scoped that approval to the setup chat and left public promotion for a separate decision.

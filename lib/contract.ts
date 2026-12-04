@@ -15,11 +15,10 @@ export const snapshotSchema = z.object({
   profile: profileSchema,
   messages: z.array(messageSchema),
 });
-export const signupInputSchema = z.object({
-  name: z.string().trim().min(1, "Enter your name.").max(80, "Use at most 80 characters."),
-  email: z.string().trim().pipe(z.email("Enter a valid email address.").max(254, "Use at most 254 characters.")),
+export const chatInputSchema = z.object({
+  message: z.string().trim().min(1),
+  conversationId: z.uuid(),
 }).strict();
-export const chatInputSchema = z.object({ message: z.string().trim().min(1) }).strict();
 export const chatEventSchema = z.discriminatedUnion("type", [
   z.discriminatedUnion("phase", [
     z.object({ type: z.literal("status"), phase: z.literal("thinking") }),
@@ -45,6 +44,5 @@ export const chatEventSchema = z.discriminatedUnion("type", [
 export type Profile = z.infer<typeof profileSchema>;
 export type Message = z.infer<typeof messageSchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;
-export type SignupInput = z.infer<typeof signupInputSchema>;
-export type SignupErrors = Partial<Record<keyof SignupInput, string[]>>;
 export type ChatEvent = z.infer<typeof chatEventSchema>;
+export type ChatInput = z.infer<typeof chatInputSchema>;
