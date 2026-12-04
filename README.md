@@ -7,9 +7,9 @@ A demo signup leads into one travel conversation. The app uses destination fixtu
 Use Node.js 22 or newer, an OpenRouter API key, and the connection string for a migrated Supabase Postgres database.
 
 1. Run `npm ci`.
-2. Copy `.env.example` to `.env.local`. Set `LLM_API_KEY` and `DATABASE_URL`. The default model is `nvidia/nemotron-3.5-super-vl:free`; set `LLM_MODEL` or `LLM_BASE_URL` to use a different compatible model or provider.
-3. If the database is empty, apply the SQL migration in `supabase/migrations` to that database. Use the Supabase transaction pooler URL. If the issuer is outside Node’s trust store, add the Supabase CA PEM as `DATABASE_CA_CERT`. The client verifies the certificate and hostname when a CA is provided.
-4. Run `npm run dev` and open [the local app](http://localhost:3000). Start with “I’m vegetarian and thinking about Kyoto.”
+2. On a fresh Supabase project, paste [the Profile Builder migration](supabase/migrations/20261204062118_profile_builder.sql) into the Supabase SQL Editor and run it once. An already migrated database is ready to use.
+3. Copy `.env.example` to `.env.local`. Set `LLM_API_KEY` and set `DATABASE_URL` to the project’s **Transaction pooler** connection string. If the issuer is outside Node’s trust store, add the Supabase CA PEM as `DATABASE_CA_CERT` for certificate and hostname verification. Set `LLM_MODEL` or `LLM_BASE_URL` to change the default OpenRouter model or use another compatible provider.
+4. Run `npm run dev` and open [the local app](http://localhost:3000). Sign up with demo details and send “I’m vegetarian and thinking about Kyoto.”
 
 Missing provider credentials produce a configuration error in the chat. A key rejected by the provider gives a separate credential error. An interrupted reply leaves the last saved conversation and profile available.
 

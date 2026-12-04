@@ -31,6 +31,29 @@
 - Nathan asked about abuse protections after approval. The proposed follow-up covers bounded inference, quota limits, and privacy checks. Codex kept scope changes for a separate approval and assigned only the approved Kyoto slice to the builder.
 - The setup chat reported a dedicated Supabase project and unpublished Vercel project under Nathan’s $0 approval. It tested streaming and a Kyoto and vegetarian extraction with `nvidia/nemotron-3.5-super-vl:free`. The hosted connection string, application migration, deployment, and end-to-end smoke test were still pending at that checkpoint.
 
+## Revised first slice
+
+- Nathan asked for a fast demo signup with name and email. He reviewed the revised acceptance criteria in the Brief Reviewer chat and said to update the Kyoto test to start at signup. The email stays in the signup record and the welcome prompt uses the name. The builder read the updated spec and kept the working parts of the original Kyoto path.
+- Nathan authorized tested commits to the private `hellonathanchung/vayo` repository at focused stopping points. Publication and hosted application changes remain gated. The setup chat subsequently verified full TLS with the official Supabase CA and configured `DATABASE_CA_CERT` in Vercel. Hosted migration and deployment still belong to the setup chat.
+- Nathan asked to keep relevant destination results visible when a request appears to conflict with a saved preference, and to make the read-only profile update optimistically. The proposed behavior is to show the lookup result and ask whether the request is trip-specific or a lasting change. Validated, non-conflicting candidates would appear as pending and roll back on failure. These changes are pending spec review.
+
+## Signup and Kyoto checkpoint
+
+- The revised HTTP test first failed with `404` at `POST /api/signup`. After implementation, four HTTP cases passed against a disposable Postgres engine and controlled streaming provider. They cover signup and email isolation, Kyoto text before the final provider chunk, persistence and separate guest cookies, field validation, upstream interruption, and rollback after a forced database write failure. The Process Reviewer also confirmed that buffering the reply in an isolated copy makes the first-delta assertion fail.
+- Edge browser flows passed at 1440 by 900 and 390 by 844. Both showed the personalized greeting, streamed text, and the vegetarian preference after reload. A shortened 390 by 480 viewport kept the focused phone composer visible. The production build and typecheck passed. Hosted OpenRouter and Supabase through Vercel, plus a physical phone keyboard, remain to be checked.
+- Brief review found that lookup input belonged outside system instructions and asked for an executable migration step. Ponytail review found that the hosted pooler also required disabling pipelining and type discovery. Both reviewers cleared those fixes after rechecking. The Process Reviewer pushed `a495328` to the private repo after the initial tests. The review fixes were prepared as a separate checkpoint.
+- The hook probe started around 10:16 p.m. Pacific on December 3. The revised red test ran at 10:25 p.m., the first revised green run at 10:26 p.m., and the four-test green run at about 10:31 p.m. Build and review ran in parallel. These are observed milestones in the elapsed window.
+- After the review fixes, an isolated fresh source copy completed `npm ci`, all four tests, typecheck, and production build in 30.9 seconds with a warm npm cache and local fixtures. The builder and both code reviewer originals were copied and verified under ignored `work/transcripts/`.
+- Nathan asked for missing preference sections, visual feedback as answers save, and a budget prompt with numeric ranges and an Other option. The design draft keeps each section actionable through the existing chat and keeps signup and Kyoto acceptance intact for this checkpoint.
+
 ## Demo signup approval
 
 - Nathan asked to make a quick name and email signup part of the first demo slice and approved the revised acceptance criteria in chat. The signup supplies the name for the first chat greeting and keeps the email in the browser session’s signup record. The first acceptance test now starts with signup before exercising Kyoto grounding, streaming, and reload. Saved conversations remain a later slice.
+
+
+### Independent signup and Kyoto verification
+
+- The held-chunk test received the first Kyoto delta through the chat API and read an empty profile while the provider still withheld the final chunk and finish marker. After release, the stream emitted the last delta and `done`. A fresh profile read returned vegetarian. With only text delivery changed to buffer in an isolated copy, the same test timed out while waiting for the first public delta. The original evidence is under `work/verification/`.
+- All four public HTTP tests passed, including invalid signup, guest isolation, interruption, and rollback after a failed conversation write. Type checking, the production build, and desktop and phone-width browser checks passed against the tested files. The phone check used a shortened viewport to simulate the space taken by the keyboard. Deployed Vercel, OpenRouter, and Supabase smoke verification is pending.
+- The brief and Ponytail reviewers found no blocking issue after the HTTP coverage was added. The app checkpoint was pushed to the private repository and the remote commit was verified.
+- The observed verification window from isolated browser setup through the slice commit was about 8 minutes of elapsed time. Earlier work and overlapping review time are tracked separately.

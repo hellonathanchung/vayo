@@ -9,9 +9,9 @@ function database() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new PublicError("The travel profile database needs DATABASE_URL in the server environment.");
   const ca = process.env.DATABASE_CA_CERT?.trim().replaceAll("\\n", "\n");
-  // Supabase transaction pooling does not support named prepared statements.
+  // The Supabase transaction pooler requires one in-flight query per connection.
   return sql ??= postgres(url, {
-    prepare: false, max: 2, connect_timeout: 5, idle_timeout: 20,
+    prepare: false, fetch_types: false, max: 1, max_pipeline: 1, connect_timeout: 5, idle_timeout: 20,
     ssl: ca ? { ca, rejectUnauthorized: true } : undefined,
   });
 }
