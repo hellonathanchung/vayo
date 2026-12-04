@@ -65,6 +65,20 @@ const omittedFlight = "I prefer the aisle seat.";
 const exactAirline = "I prefer to fly Southwest.";
 const flightExtra = "I always read a mystery novel during flights.";
 const combinedFlight = "I usually fly with Delta and prefer a window seat.";
+const boutiqueStay = "I usually book boutique hotels with a king bed.";
+const oneTripRooms = "We need two rooms in Kyoto";
+const omittedRoom = "I prefer a quiet room.";
+const stayExtra = "I always bring a paperback to the hotel to read before bed.";
+const stayPriorityConflict = "My hotel priority is location.";
+const viewsInterest = "I like mountain views.";
+const scopedStays = [
+  ["I prioritize location for my stay in Kyoto.", "stayPriority", "location"],
+  ["I prefer a king bed in Kyoto.", "roomPreferences", "king bed"],
+  ["I prefer a quiet room for this weekend.", "roomPreferences", "quiet room"],
+];
+const compareRooms = "I prefer a king bed over twin beds.";
+const accessibleRoom = "I always need a wheelchair-accessible room.";
+const durableStayPriority = "I usually prioritize location when choosing hotels.";
 const travelTurns = new Map([
   ["Virginia", { destination: "Virginia", reply: "I don’t have destination information for Virginia yet." }],
   ["Fish", { food: [["likes", "fish"]], reply: "Fish is one of the foods you look for when you travel." }],
@@ -102,8 +116,34 @@ const travelTurns = new Map([
   ["I enjoy sightseeing flights.", { interests: ["sightseeing flights"], reply: "Sightseeing flights are an interest." }],
   [flightExtra, { extras: [flightExtra], reply: "Reading a mystery novel during flights is a travel habit." }],
   ["No preference", { reply: "We can move on." }],
-  ["I prefer aisle seats.", { flights: [["seatPreference", "aisle"]], flightConflict: "seat preference", reply: conflictReply }],
-  ["I usually take up to two stops.", { flights: [["maxStops", 2]], flightConflict: "maximum stops preference", reply: conflictReply }],
+  ["I prefer aisle seats.", { flights: [["seatPreference", "aisle"]], profileConflict: "seat preference", reply: conflictReply }],
+  ["I usually take up to two stops.", { flights: [["maxStops", 2]], profileConflict: "maximum stops preference", reply: conflictReply }],
+  [boutiqueStay, {
+    stays: [["stayTypes", "boutique hotels"], ["roomPreferences", "king bed"]],
+    extras: [boutiqueStay],
+    reply: "You usually choose boutique hotels with a king bed.",
+  }],
+  [oneTripRooms, {
+    stays: [["roomPreferences", "two rooms"], ["stayTypes", "rooms"], ["stayPriority", "location"]],
+    food: [["likes", "rooms"]],
+    interests: ["Kyoto", "rooms"],
+    extras: [oneTripRooms],
+    destination: "Kyoto",
+    reply: "I’ll keep the room count specific to this trip.",
+  }],
+  [omittedRoom, { food: [["likes", "quiet room"]], interests: ["quiet room"], reply: "Let’s focus on your room preferences." }],
+  ["I like hotel breakfasts.", { food: [["likes", "hotel breakfasts"]], reply: "I’ll keep hotel breakfasts in mind." }],
+  [stayExtra, { extras: [stayExtra], reply: "You like having a paperback at the hotel." }],
+  ["Boutique hotels", { reply: "Boutique hotels are a preferred stay type." }],
+  ["Accessible room", { reply: "An accessible room is a preference." }],
+  ["Price or location", { stays: [["stayPriority", "price"]], reply: "Let’s choose one priority." }],
+  ["Guest rating", { reply: "Guest ratings matter most for your stay." }],
+  [stayPriorityConflict, { stays: [["stayPriority", "location"]], profileConflict: "stay priority", reply: conflictReply }],
+  [viewsInterest, { stays: [["roomPreferences", "mountain views"]], interests: ["mountain views"], reply: "Mountain views are an interest." }],
+  ...scopedStays.map(([text, field, value]) => [text, { stays: [[field, value]], interests: [value], extras: [text], reply: "That sounds specific to this trip." }]),
+  [compareRooms, { stays: [["roomPreferences", "king bed"], ["roomPreferences", "twin beds"]], interests: ["king bed", "twin beds"], reply: "I’ll keep the king bed in mind." }],
+  [accessibleRoom, { stays: [["roomPreferences", "wheelchair-accessible room"]], extras: [accessibleRoom], reply: "I’ll keep the accessible room in mind." }],
+  [durableStayPriority, { stays: [["stayPriority", "location"]], extras: [durableStayPriority], reply: "Location matters most when you choose a hotel." }],
   [revisitVancouver, { destination: "Vancouver", reply: overlapReply }],
 ]);
 const foodTurns = new Map([
@@ -226,6 +266,7 @@ function modelFixture(interrupted) {
           favoriteSeasons: (travelTurn?.favoriteSeasons ?? []).map((value) => ({ value, evidence: latest })),
           extras: (travelTurn?.extras ?? []).map((value) => ({ value, evidence: latest })),
           flights: (travelTurn?.flights ?? []).map(([field, value, evidence = latest]) => ({ field, value, evidence })),
+          stays: (travelTurn?.stays ?? []).map(([field, value, evidence = latest]) => ({ field, value, evidence })),
         };
         response.setHeader("Content-Type", "application/json");
         response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(extraction) } }] }));
@@ -252,7 +293,7 @@ function modelFixture(interrupted) {
         assert.match(body.messages[0].content, /"name":"Lisbon".*tilework/);
       }
       if (latest === likesAnswer) assert.ok(body.messages[0].content.includes(interestQuestion));
-      if (travelTurn?.flightConflict) assert.ok(body.messages[0].content.includes(`may conflict with a saved ${travelTurn.flightConflict}`));
+      if (travelTurn?.profileConflict) assert.ok(body.messages[0].content.includes(`may conflict with a saved ${travelTurn.profileConflict}`));
       if (foodTurn) {
         if (foodTurn.expected) assert.match(body.messages[0].content, foodTurn.expected);
         if (![logisticsAnswer, ...thirdPartyFood, "Pasta"].includes(latest)) {
@@ -748,6 +789,86 @@ test("Flights isolate seat claims, preserve other fields, and allow an explicit 
   assert.equal(airline.question.topic, "seatPreference");
   const combined = await complete(combinedFlight);
   assert.deepEqual(combined.profile.flights, { preferredAirlines: ["Southwest", "Delta"], seatPreference: "window" });
+});
+
+test("Stays preview stay type and room together before saving and reloading", { timeout: 25_000 }, async (t) => {
+  const app = await fixture(t);
+  const { conversationId } = await enterDemo(app);
+  const profile = { stays: { stayTypes: ["boutique hotels"], roomPreferences: ["king bed"] } };
+  const response = await app.chat(conversationId, boutiqueStay);
+  assert.equal(response.status, 200);
+  const events = browserEvents(response.body);
+  assert.equal((await events.next()).value.phase, "thinking");
+  assert.deepEqual((await events.next()).value, { type: "profile-preview", profile });
+  assert.equal((await events.next()).value.type, "delta");
+  assert.deepEqual((await (await app.getProfile()).json()).profile, {});
+  app.finish();
+  const done = (await Array.fromAsync(events)).at(-1);
+  assert.equal(done.type, "done");
+  assert.equal(done.profileChanged, true);
+  assert.deepEqual(done.profile, profile);
+  assert.deepEqual((await (await app.getProfile()).json()).profile, profile);
+});
+
+test("Stays guide short answers and keep trip rooms, unrelated values, and conflicts in the right place", { timeout: 25_000 }, async (t) => {
+  const app = await fixture(t);
+  const { conversationId } = await enterDemo(app);
+  app.finish();
+  async function complete(text) {
+    const response = await app.chat(conversationId, text);
+    assert.equal(response.status, 200);
+    const events = await Array.fromAsync(browserEvents(response.body));
+    assert.equal(events.at(-1).type, "done", text);
+    return events;
+  }
+  assert.deepEqual((await complete(omittedRoom)).at(-1).profile, {});
+  await complete("I like hotel breakfasts.");
+  const unrelated = { food: { likes: ["hotel breakfasts"] }, extras: [stayExtra] };
+  assert.deepEqual((await complete(stayExtra)).at(-1).profile, unrelated);
+  assert.equal((await complete("Skip food")).at(-1).question.topic, "favoriteSeasons");
+  for (const topic of ["interests", "maxStops", "preferredAirlines", "seatPreference", "stayTypes"]) {
+    assert.equal((await complete("Pass")).at(-1).question.topic, topic);
+  }
+  const trip = await complete(oneTripRooms);
+  assert.ok(!trip.some(({ type }) => type === "profile-preview"));
+  assert.deepEqual(trip.at(-1).profile, unrelated);
+  assert.equal(trip.at(-1).question.topic, "stayTypes");
+
+  assert.equal((await complete("Boutique hotels")).at(-1).question.topic, "roomPreferences");
+  assert.equal((await complete("Accessible room")).at(-1).question.topic, "stayPriority");
+  const ambiguous = (await complete("Price or location")).at(-1);
+  assert.equal(ambiguous.profileChanged, false);
+  assert.equal(ambiguous.question.topic, "stayPriority");
+  const profile = {
+    ...unrelated,
+    stays: { stayTypes: ["boutique hotels"], roomPreferences: ["accessible room"], stayPriority: "guest rating" },
+  };
+  assert.deepEqual((await complete("Guest rating")).at(-1).profile, profile);
+  const conflict = await complete(stayPriorityConflict);
+  assert.match(conflict.find(({ type }) => type === "delta").text, /specific to this trip.*lasting change/);
+  assert.equal(conflict.at(-1).profileChanged, false);
+  assert.deepEqual((await (await app.getProfile()).json()).profile, profile);
+});
+
+test("Stays distinguish interests, one-trip needs, room comparisons, and lasting priorities", { timeout: 25_000 }, async (t) => {
+  const app = await fixture(t);
+  const { conversationId } = await enterDemo(app);
+  app.finish();
+  const interests = { interests: ["mountain views"] };
+  const room = { ...interests, stays: { roomPreferences: ["king bed"] } };
+  const access = { ...interests, stays: { roomPreferences: ["king bed", "wheelchair-accessible room"] } };
+  for (const [text, expected] of [
+    [viewsInterest, interests],
+    ...scopedStays.map(([text]) => [text, interests]),
+    [compareRooms, room],
+    [accessibleRoom, access],
+    [durableStayPriority, { ...access, stays: { ...access.stays, stayPriority: "location" } }],
+  ]) {
+    const response = await app.chat(conversationId, text);
+    const done = (await Array.fromAsync(browserEvents(response.body))).at(-1);
+    assert.equal(done.type, "done", text);
+    assert.deepEqual(done.profile, expected, text);
+  }
 });
 
 test("named preferences and itinerary details cannot enter Extras through misclassified extraction", { timeout: 25_000 }, async (t) => {

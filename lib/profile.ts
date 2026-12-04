@@ -1,6 +1,6 @@
 import { foodFields, profileTopics, type Message, type Profile, type ProfileQuestion, type ProfileTopic } from "./contract";
 
-export type ProfileConflict = "dietary restriction" | "allergy" | "maximum stops preference" | "seat preference";
+export type ProfileConflict = "dietary restriction" | "allergy" | "maximum stops preference" | "seat preference" | "stay priority";
 
 export function canonicalAllergen(value: string) {
   return value.toLowerCase().replace(/^peanut$/, "peanuts");
@@ -25,6 +25,9 @@ const profileQuestions: Record<ProfileTopic, string> = {
   maxStops: "What’s the maximum number of stops you’re comfortable with?",
   preferredAirlines: "Which airlines do you usually prefer?",
   seatPreference: "Which seat do you usually prefer on flights?",
+  stayTypes: "What kinds of stays do you usually prefer?",
+  roomPreferences: "What room features do you usually look for?",
+  stayPriority: "What matters most when you choose a stay: price, guest rating, or location?",
 };
 
 export function promptedTopic(previous?: Message): ProfileTopic | undefined {
@@ -46,7 +49,7 @@ export function nextProfileQuestion(profile: Profile, messages: Message[], profi
     const topic = prior?.role === "assistant" && promptedTopic(prior);
     if (topic) skipped.add(topic);
   });
-  const fields = { ...profile, ...profile.food, ...profile.flights };
+  const fields = { ...profile, ...profile.food, ...profile.flights, ...profile.stays };
   const pending = profileTopics.filter((field) => !skipped.has(field) &&
     (field === "maxStops" ? fields.maxStops === undefined : !fields[field]?.length));
   const active = promptedTopic(messages.findLast(({ role }) => role === "assistant"));
@@ -88,6 +91,8 @@ export function mergeProfile(current: Profile, candidate: Profile, flaggedConfli
       current.flights.maxStops !== candidate.flights.maxStops) conflict ??= "maximum stops preference";
   if (current.flights?.seatPreference && candidate.flights?.seatPreference &&
       current.flights.seatPreference !== candidate.flights.seatPreference) conflict ??= "seat preference";
+  if (current.stays?.stayPriority && candidate.stays?.stayPriority &&
+      current.stays.stayPriority !== candidate.stays.stayPriority) conflict ??= "stay priority";
   if (conflict) return { profile: current, profileChanged: false, conflict };
 
   const profile = { ...current };
@@ -129,6 +134,18 @@ export function mergeProfile(current: Profile, candidate: Profile, flaggedConfli
       preferredAirlines.length > (current.flights?.preferredAirlines?.length ?? 0)) {
     profile.flights = { ...current.flights, maxStops, seatPreference };
     if (preferredAirlines.length) profile.flights.preferredAirlines = preferredAirlines;
+    profileChanged = true;
+  }
+  for (const field of ["stayTypes", "roomPreferences"] as const) {
+    const values = appendUnique(current.stays?.[field], candidate.stays?.[field], 12);
+    if (values.length > (current.stays?.[field]?.length ?? 0)) {
+      profile.stays = { ...profile.stays, [field]: values };
+      profileChanged = true;
+    }
+  }
+  const stayPriority = candidate.stays?.stayPriority;
+  if (stayPriority && !current.stays?.stayPriority) {
+    profile.stays = { ...profile.stays, stayPriority };
     profileChanged = true;
   }
   const extras = appendUnique(current.extras, candidate.extras, 12);

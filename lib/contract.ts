@@ -6,7 +6,8 @@ export const dietaryPreferenceSchema = z.enum([
 
 export const foodFields = ["likes", "dislikes", "allergies", "favorites"] as const;
 export const flightFields = ["maxStops", "preferredAirlines", "seatPreference"] as const;
-export const profileTopics = ["likes", "interests", "favoriteSeasons", "dislikes", "allergies", "favorites", "dietaryPreference", ...flightFields] as const;
+const stayFields = ["stayTypes", "roomPreferences", "stayPriority"] as const;
+export const profileTopics = ["likes", "interests", "favoriteSeasons", "dislikes", "allergies", "favorites", "dietaryPreference", ...flightFields, ...stayFields] as const;
 const profileTopicSchema = z.enum(profileTopics);
 const profileQuestionSchema = z.object({ topic: profileTopicSchema, text: z.string().min(1) });
 export const travelSeasonSchema = z.enum(["spring", "summer", "fall", "winter"]);
@@ -21,12 +22,19 @@ const flightsProfileSchema = z.object({
   preferredAirlines: foodList,
   seatPreference: seatPreferenceSchema.optional(),
 });
+export const stayPrioritySchema = z.enum(["price", "guest rating", "location"]);
+const staysProfileSchema = z.object({
+  stayTypes: foodList,
+  roomPreferences: foodList,
+  stayPriority: stayPrioritySchema.optional(),
+});
 export const profileSchema = z.object({
   dietaryPreference: dietaryPreferenceSchema.optional(),
   food: foodProfileSchema.optional(),
   interests: foodList,
   favoriteSeasons: z.array(travelSeasonSchema).optional(),
   flights: flightsProfileSchema.optional(),
+  stays: staysProfileSchema.optional(),
   extras: z.array(extraNoteSchema).optional(),
 });
 const destinationInfoSchema = z.object({

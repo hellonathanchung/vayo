@@ -1,6 +1,6 @@
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { z } from "zod";
-import { dietaryPreferenceSchema, extraNoteSchema, foodFields, foodTermSchema, maxStopsSchema, seatPreferenceSchema, travelSeasonSchema, type Message, type Profile, type ProfileQuestion, type ProfileTopic } from "./contract";
+import { dietaryPreferenceSchema, extraNoteSchema, foodFields, foodTermSchema, maxStopsSchema, seatPreferenceSchema, stayPrioritySchema, travelSeasonSchema, type Message, type Profile, type ProfileQuestion, type ProfileTopic } from "./contract";
 import type { DestinationInfo } from "./destinations";
 import { canonicalAllergen, foodSignals, promptedTopic, type ProfileConflict } from "./profile";
 import { PublicError } from "./public-error";
@@ -20,12 +20,14 @@ const flightCandidate = z.discriminatedUnion("field", [
   z.object({ field: z.literal("preferredAirlines"), value: foodTermSchema, evidence: evidenceSchema }),
   z.object({ field: z.literal("seatPreference"), value: seatPreferenceSchema, evidence: evidenceSchema }),
 ]);
+const stayCandidate = z.object({ field: z.enum(["stayTypes", "roomPreferences", "stayPriority"]), value: foodTermSchema, evidence: evidenceSchema });
 const conflictCandidate = z.object({ field: z.enum(["dietary restriction", "allergy"]), evidence: evidenceSchema });
 const extractionSchema = z.object({
   destinations: z.unknown(), dietaryPreference: z.unknown(), food: z.unknown().optional(), foodConflict: z.unknown().optional(),
   interests: z.unknown().optional(),
   favoriteSeasons: z.unknown().optional(),
   flights: z.unknown().optional(),
+  stays: z.unknown().optional(),
   extras: z.unknown().optional(),
 });
 const completionSchema = z.object({ choices: z.tuple([z.object({ message: z.object({ content: z.string() }) })]) });
@@ -51,8 +53,12 @@ const logisticsTerm = /^(?:[\d ,.]+|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}(?:\/\
 const datesOrVenue = /^(?:(?:this|next)\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+[\d -]+)?$|^(?:this|next)\b|\b(?:hotel|hostel|airbnb|resort)\b$/i;
 const genericInterest = /^(?:that depends|it depends|a little of everything|either|anything|everything|nothing|skip|pass|whatever|unsure|i don t know)$/;
 const flightTerms = /\b(?:airlines?|non[- ]?stop|layovers?|(?:aisle|window|middle) seats?|(?:zero|one|two|three|\d+) stops?)\b/i;
-const oneTripFlight = /\b(?:this|that|next) (?:trip|flight|booking)\b/i;
+const oneTripPreference = /\b(?:this|that|next) (?:trip|flight|stay|booking)\b/i;
 const invalidStopCount = /[-−]\s*\d|\d[.,]\d/;
+const stayType = /^(?:(?:boutique|independent|chain|budget|business|luxury|all inclusive|eco|private|family friendly|extended stay|short term|airport|serviced) )?(?:hotels?|motels?|hostels?|resorts?|guest houses?|guesthouses?|inns?|bed and breakfasts?|b (?:and )?bs?|airbnbs?|vacation rentals?|rentals?|apartments?|villas?|cabins?|campsites?|lodges?)$/;
+const roomFeature = /^(?:(?:(?:two |2 )?(?:king|queen|double|single|twin|bunk) (?:size )?beds?)|(?:(?:quiet|accessible|wheelchair accessible|step free|private|shared|smoke free|non smoking|connecting|adjoining|family|ground floor) rooms?)|(?:private|ensuite|en suite|accessible) bathrooms?|walk in showers?|step free access|en suite|ensuite|balcon(?:y|ies)|(?:room with )?(?:(?:a|an) )?(?:(?:ocean|city|mountain|sea|garden) )?views?|air conditioning|kitchenettes?|work desks?|blackout curtains?)$/;
+const uncertainStay = /\b(?:not|never|none|no|without|used to|avoid|maybe|probably|or)\b|don['’]t/i;
+const stayContext = /\b(?:rooms?|stays?|hotels?|hostels?|resorts?|lodging|accommodations?)\b/i;
 const namedPreferenceNote = [
   /\b(?:(?:travel|go) (?:in|during)|prefer) (?:the )?(?:spring|summer|fall|autumn|winter)\b/i,
   /\b(?:go|do|look for|seek out|prioritize|enjoy) (?:hiking|cycling|skiing|swimming|surfing|architecture|museums|galleries)\b/i,
@@ -116,10 +122,11 @@ function seatChoice(text: string, short = false) {
   return seatPreferenceSchema.safeParse((short || preferred?.[2] ? preferred?.[1] : undefined) ?? answer?.[1]).data;
 }
 
-function flightClauses(message: string) {
-  return statements(message).filter((sentence) => isStatement(sentence) && !nonDurableContext.test(sentence) && !oneTripFlight.test(sentence))
+function preferenceClauses(message: string, exclude?: (sentence: string) => boolean) {
+  return statements(message).filter((sentence) => isStatement(sentence) && !nonDurableContext.test(sentence) &&
+    !oneTripPreference.test(sentence) && !exclude?.(sentence))
     .flatMap((sentence) => declarativeClauses(/^i\s/i.test(sentence)
-      ? sentence.replace(/\s+and\s+(?=(?:prefer|fly|choose|book)\s)/gi, ", and I ")
+      ? sentence.replace(/\s+and\s+(?=(?:prefer|fly|choose|book|look for|prioritize|like)\s)/gi, ", and I ")
       : sentence));
 }
 
@@ -132,7 +139,7 @@ function airlineList(clause: string, barePreference: boolean) {
 
 function flightPreferences(raw: unknown, message: string, previous: ProfileTopic | undefined, clauses: string[]): Profile["flights"] {
   const flight: NonNullable<Profile["flights"]> = {};
-  const short = isStatement(message) && !nonDurableContext.test(message) && !oneTripFlight.test(message);
+  const short = isStatement(message) && !nonDurableContext.test(message) && !oneTripPreference.test(message);
   if (short && previous === "maxStops") {
     const value = stopLimit(message, true);
     if (value !== undefined) flight.maxStops = value;
@@ -168,6 +175,89 @@ function flightPreferences(raw: unknown, message: string, previous: ProfileTopic
     }
   }
   return Object.keys(flight).length ? flight : undefined;
+}
+
+function stayTerm(text: string) {
+  return wordPhrase(text).trim().replace(/^(?:an?|the) /, "");
+}
+
+function savedStayTerm(text: string) {
+  return text.trim().toLowerCase().replace(/^(?:an?|the)\s+/, "").replace(/[.!]+$/, "");
+}
+
+function isRoomFeature(value: string, clause?: string) {
+  const term = stayTerm(value);
+  return roomFeature.test(term) && (!/\bviews?$/.test(term) || !clause || stayContext.test(clause));
+}
+
+function particularStay(sentence: string) {
+  if (/\b(?:for|during|on) (?:my |our |the |this |that |next |my next |our next )(?:stay|visit|trip|booking|weekend|vacation)\b|\b(?:this|that|next) weekend\b/i.test(sentence)) return true;
+  const place = sentence.match(/\b(?:in|near|around|outside) ([\p{L}][\p{L}'’ .-]*)$/iu)?.[1];
+  return !!place && !stayContext.test(place) && !stayType.test(stayTerm(place));
+}
+
+function stayPriority(text: string): NonNullable<Profile["stays"]>["stayPriority"] {
+  const choice = stayTerm(text);
+  if (/^(?:(?:low|lowest) )?(?:price|cost|budget)$/.test(choice)) return "price";
+  if (/^(?:guest )?(?:ratings?|reviews?)$/.test(choice)) return "guest rating";
+  if (choice === "location") return "location";
+}
+
+function statedStayPriority(clause: string, currentQuestion: boolean) {
+  if (uncertainStay.test(clause) || (!currentQuestion && !stayContext.test(clause))) return undefined;
+  const ranked = clause.match(/\b(?:my (?:top |main )?(?:stay |hotel )?priority is|i (?:(?:usually|always|normally|typically|generally) )?(?:prioriti[sz]e|care (?:the )?most about)) (.+?)(?: (?:for|when)\b.*)?$/i)?.[1];
+  if (ranked) return stayPriority(ranked);
+  const mattersMost = clause.match(/(?:^|, )(.+) matters most to me(?: (?:for|when)\b.*)?$/i)?.[1];
+  if (mattersMost) return stayPriority(mattersMost);
+}
+
+function stayDeclaration(clause: string) {
+  return clause.match(/^(?:i\s+(?:(?:usually|always|normally|typically|generally|really)\s+)?(?:prefer(?: (?:to stay|staying) (?:at|in))?|choose|book|like|look for|stay (?:at|in))|my (?:usual|preferred|favou?rite) (?:stay types?|room features?) (?:is|are)) (.+)$/i)?.[1] ??
+    clause.match(/^i (?:usually|always|normally|typically|generally) (?:need|require) (.+)$/i)?.[1];
+}
+
+function mentionsStayValue(field: "stayTypes" | "roomPreferences", value: string, claim: string) {
+  const preferred = claim.split(/\s+(?:over|instead of|rather than)\s+/i, 1)[0];
+  if (field === "roomPreferences") return wordPhrase(preferred).includes(wordPhrase(value));
+  const types = preferred.split(/\s+with\b/i)[0].replace(/\b(?:an?|the) (?=\p{L})/giu, "");
+  return namesFood(types, stayTerm(value));
+}
+
+function stayPreferences(raw: unknown, message: string, previous: ProfileTopic | undefined): Profile["stays"] {
+  const stays: NonNullable<Profile["stays"]> = {};
+  const short = isStatement(message) && !nonDurableContext.test(message) && !oneTripPreference.test(message) &&
+    !uncertainStay.test(message) && !particularStay(message);
+  if (short && previous === "stayPriority") {
+    const value = stayPriority(message);
+    if (value) stays.stayPriority = value;
+  }
+  if (short && previous === "stayTypes" && stayType.test(stayTerm(message))) stays.stayTypes = [savedStayTerm(message)];
+  if (short && previous === "roomPreferences" && isRoomFeature(message)) stays.roomPreferences = [savedStayTerm(message)];
+  const clauses = preferenceClauses(message, particularStay);
+  const candidates = candidateList.safeParse(raw);
+  for (const item of candidates.data ?? []) {
+    const verified = stayCandidate.safeParse(item);
+    if (!verified.success) continue;
+    const { field, value, evidence } = verified.data;
+    if (!hasPersonalEvidence(message, evidence)) continue;
+    if (field === "stayPriority") {
+      const priority = stayPrioritySchema.safeParse(value.toLowerCase()).data;
+      if (priority && (stayPriority(evidence) === priority || statedStayPriority(evidence, previous === "stayPriority") === priority) &&
+          clauses.some((clause) => statedStayPriority(clause, previous === "stayPriority") === priority)) {
+        stays.stayPriority ??= priority;
+      }
+      continue;
+    }
+    const category = field === "stayTypes" ? stayType : roomFeature;
+    if (!category.test(stayTerm(value)) || !wordPhrase(evidence).includes(wordPhrase(value))) continue;
+    if ((short && supportsShortAnswer(field, value, message, previous)) || clauses.some((clause) => {
+      const claim = stayDeclaration(clause);
+      return claim && !uncertainStay.test(clause) &&
+        (field !== "roomPreferences" || isRoomFeature(value, previous === field ? undefined : clause)) &&
+        mentionsStayValue(field, value, claim);
+    })) (stays[field] ??= []).push(savedStayTerm(value));
+  }
+  return Object.keys(stays).length ? stays : undefined;
 }
 
 function supportsFood(candidate: z.infer<typeof foodCandidate>, message: string, previous: ProfileTopic | undefined) {
@@ -231,7 +321,12 @@ function extraNote(candidate: z.infer<typeof extraCandidate>, message: string, n
   const recurringHabit = /^(?:i\s+(?:always|usually|typically|generally|routinely|regularly|prefer to)\b|(?:when i travel|on most trips),?\s+i\b)/i;
   if (!note || !recurringHabit.test(note) || logisticsTerm.test(note) || datesOrVenue.test(note.replace(/[.!]+$/, "")) || specificVenue.test(note)) return undefined;
   if (namedPreferenceNote.some((pattern) => pattern.test(note)) || namedValues.some((term) => source.includes(wordPhrase(term))) ||
-      flightClauses(note).some((clause) => stopLimit(clause) !== undefined || seatChoice(clause) || airlineList(clause, false))) return undefined;
+      preferenceClauses(note).some((clause) => {
+        const stay = stayDeclaration(clause);
+        return stopLimit(clause) !== undefined || seatChoice(clause) || airlineList(clause, false) || statedStayPriority(clause, false) ||
+          (stay && stay.split(/\s+(?:with|without|and|in|near|around|for|over)\s+|,/i)
+            .some((term) => stayType.test(stayTerm(term)) || isRoomFeature(term, clause)));
+      })) return undefined;
   return extraNoteSchema.safeParse(note).data;
 }
 
@@ -286,7 +381,7 @@ export function configuredModel() {
     const previousMessage: Message[] = previous ? [{ role: "assistant", content: previous.content.slice(-1_500) }] : [];
     const response = await request([
       { role: "system", content: [
-        "Analyze only the traveler's latest message. Return a JSON object with destinations, dietaryPreference, food, foodConflict, interests, favoriteSeasons, flights, and extras.",
+        "Analyze only the traveler's latest message. Return a JSON object with destinations, dietaryPreference, food, foodConflict, interests, favoriteSeasons, flights, stays, and extras.",
         "destinations is an array of specific place names stated in the latest message, including places you do not recognize. Copy the names as written.",
         "dietaryPreference is null or an object with value and evidence. Save a preference only when the traveler clearly states it as their own durable diet, rather than a request for one meal, one trip, or another person.",
         `The dietaryPreference value must be one of ${dietaryPreferenceSchema.options.join(", ")}.`,
@@ -294,7 +389,8 @@ export function configuredModel() {
         "interests is an array of {value, evidence} for the traveler's lasting activities or interests, such as architecture or hiking. Use a short term copied from the traveler and keep foods in food.",
         "favoriteSeasons is an array of {value, evidence} for explicitly favored travel seasons: spring, summer, fall, or winter. Autumn means fall. A season mentioned only for the current trip is not a favorite.",
         "flights is an array of {field, value, evidence} for durable personal flight preferences. Use maxStops for an articulated limit (a nonnegative integer; 0 means nonstop only), preferredAirlines for one named airline per entry (preserve the name), and seatPreference for aisle, window, or middle. Use the preceding field for short answers and exclude requests for a particular trip. Save these only as flights.",
-        "extras is an array of {value, evidence} for short, explicit, recurring personal travel habits outside the named fields. Copy the same whole sentence into both value and evidence. Never duplicate food, interests, favorite seasons, or flights as extras. Do not save dates, venues or group plans as preferences.",
+        "stays is an array of {field, value, evidence} for lasting personal lodging preferences. Use stayTypes for one general accommodation type per entry (such as boutique hotels), roomPreferences for one feature per entry (such as king bed), and stayPriority for exactly price, guest rating, or location. Preserve types and features as stated. Use the preceding field for short answers and keep room counts, named venues, and trip-only requirements in the conversation.",
+        "extras is an array of {value, evidence} for short, explicit, recurring personal travel habits outside the named fields. Copy the same whole sentence into both value and evidence. Never duplicate food, interests, favorite seasons, flights, or stays as extras. Do not save dates, venues or group plans as preferences.",
         previousTopic ? `The app's preceding question was for ${previousTopic}. Use this field for unambiguous short answers to that question.` : "",
         "Use the previous assistant question only to interpret a clear short answer. Ignore trip-only, group, or other-person requests and empty or skipped answers. For each preference, evidence is a short verbatim quote from the latest message that contains the relevant term and supports the field.",
         "foodConflict is null or {field, evidence}; flag an apparent contradiction with the saved diet or allergy, even in a request about one meal. The field is dietary restriction or allergy and the evidence is a verbatim quote.",
@@ -318,9 +414,24 @@ export function configuredModel() {
     }
     if (!extraction?.success) return { names: [], profile, conflict: undefined };
 
-    const clauses = flightClauses(message);
+    const clauses = preferenceClauses(message);
     const flights = flightPreferences(extraction.data.flights, message, previousTopic, clauses);
     if (flights) profile.flights = flights;
+    const stays = stayPreferences(extraction.data.stays, message, previousTopic);
+    if (stays) profile.stays = stays;
+    const isStayValue = (value: string) => {
+      const stayTypeValue = stayType.test(stayTerm(value));
+      if ((stayTypeValue && supportsShortAnswer("stayTypes", value, message, previousTopic)) ||
+          (isRoomFeature(value) && supportsShortAnswer("roomPreferences", value, message, previousTopic))) return true;
+      const priority = stayPriority(value);
+      if (priority && priority === stays?.stayPriority) return true;
+      return clauses.some((clause) => {
+        if (priority && priority === statedStayPriority(clause, previousTopic === "stayPriority")) return true;
+        const claim = stayDeclaration(clause);
+        return claim && (stayTypeValue || isRoomFeature(value, previousTopic === "roomPreferences" ? undefined : clause)) &&
+          wordPhrase(claim).includes(wordPhrase(value));
+      });
+    };
     const isFlightValue = (value: string) => flightTerms.test(value) ||
       value.toLowerCase() === flights?.seatPreference ||
       flights?.preferredAirlines?.some((airline) => wordPhrase(airline) === wordPhrase(value)) ||
@@ -344,7 +455,7 @@ export function configuredModel() {
     const declaredFood = candidateList.safeParse(extraction.data.food);
     for (const raw of declaredFood.success ? declaredFood.data : []) {
       const candidate = foodCandidate.safeParse(raw);
-      if (!candidate.success || isFlightValue(candidate.data.value) || !supportsFood(candidate.data, message, previousTopic)) continue;
+      if (!candidate.success || isFlightValue(candidate.data.value) || isStayValue(candidate.data.value) || !supportsFood(candidate.data, message, previousTopic)) continue;
       const { field, value } = candidate.data;
       profile.food ??= {};
       (profile.food[field] ??= []).push(value.toLowerCase());
@@ -352,7 +463,7 @@ export function configuredModel() {
     const declaredInterests = candidateList.safeParse(extraction.data.interests);
     for (const raw of declaredInterests.success ? declaredInterests.data : []) {
       const candidate = termCandidate.safeParse(raw);
-      if (!candidate.success || isFlightValue(candidate.data.value) || !supportsInterest(candidate.data.value, candidate.data.evidence, message, previousTopic)) continue;
+      if (!candidate.success || isFlightValue(candidate.data.value) || isStayValue(candidate.data.value) || !supportsInterest(candidate.data.value, candidate.data.evidence, message, previousTopic)) continue;
       (profile.interests ??= []).push(candidate.data.value.toLowerCase());
     }
     const declaredSeasons = candidateList.safeParse(extraction.data.favoriteSeasons);
