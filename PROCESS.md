@@ -93,3 +93,19 @@
 - Both reviewers checked the shared demo. The Ponytail review identified an old tab that could submit against the new conversation after reset. Codex added the visible conversation ID to the typed request, returned a fresh snapshot with 409 for a stale ID before model work, and retained the transaction guard for resets during generation. Both reviewers cleared the fix.
 - The local browser pass covered desktop and a narrower width. It exercised Kyoto, Lisbon, and an unseeded place with the controlled model. Two browser contexts shared saved state. Canceling reset preserved it, confirming reset cleared it, and the stale tab refreshed while retaining its draft. The local browser timings harness also collected all five server spans and first text, last text, and save confirmation.
 - Nathan approved the additive hosted migration, staging under existing Vercel protection, and reset of the synthetic shared profile between three live timing trials. The build chat scoped that approval to the setup chat and left public promotion for a separate decision.
+
+## Shared demo live timing and local feedback
+
+- The isolated clean-source install, four HTTP tests, typecheck, and production build took 32.1 seconds with the warmed package cache. Original builder and reviewer logs are labeled and checksummed under ignored `work/transcripts/shared-demo/`.
+- The setup chat applied the additive migration, preserved both earlier synthetic signup rows, and verified exact commit `78dd089` on a [protected Vercel Preview](https://vayo-profile-builder-1gph7192q-hellonathanchungs-projects.vercel.app). All three desktop trials used the configured free model and real Supabase. Each saw a fixture-grounded reply, a committed vegetarian preference, and the preference after reload. The setup chat reset the demo between runs, retained the third result, revoked temporary test access, and verified protection. The original numeric trace is under `work/verification/kyoto-live-78dd089.jsonl`.
+
+| Trial | First visible text ms | Last visible text ms | Save visible ms | Extraction ms | Lookup ms rounded | Model to first delta ms | Remaining generation ms | Database save ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 8869 | 9103 | 9686 | 3641 | 0 | 4976 | 242 | 579 |
+| 2 | 7521 | 7784 | 8358 | 3300 | 0 | 3963 | 261 | 578 |
+| 3 | 8206 | 8373 | 8967 | 3841 | 0 | 4098 | 181 | 593 |
+| Median | 8206 | 8373 | 8967 | 3641 | 0 | 4098 | 242 | 579 |
+
+- Nathan reviewed the local preview, asked for destination cards under the opening question, and pointed out that the realistic first response is a place. The draft follow-up starts with “Kyoto,” uses a seeded fact to ask a relevant question, and saves the dietary answer when the traveler supplies it. The README now starts with a destination, while the measured test uses the combined phrase as a reproducible single-turn benchmark.
+- Nathan found that `im a vegetarian` failed locally. Codex reproduced the missing preview and profile change through the actual HTTP path, confirmed `I am a vegetarian` using the same app, and fixed the local-only fixture to recognize the omitted apostrophe. The exact phrase then emitted the profile preview and persisted vegetarian. Codex carried the existing local chat into the corrected preview. Local fixtures use no OpenRouter quota.
+- The live capture completed at about 11:09 p.m. Pacific on December 3. The elapsed window from the initial planning session at 9:56 p.m. through the local fixture correction at about 11:14 p.m. was approximately 78 minutes, including overlaps and waits.
