@@ -1,0 +1,105 @@
+{
+  "title": "Brief Reviewer: Vayo Spec and Acceptance",
+  "thread_id": "01a23fa8-33e9-79f3-8ca0-8ef1436b3555",
+  "started_at": "2026-12-04T06:05:18.052Z",
+  "captured_through": "2026-12-04T06:39:07.717Z",
+  "export_note": "Exported from the saved Codex session in recorded order. Credentials and private details are redacted. Raw tool records and attachments remain in the private session archive.",
+  "messages": [
+    {
+      "id": "codex-commentary-01",
+      "speaker": "Codex commentary",
+      "timestamp": "2026-12-04T06:05:20.937Z",
+      "text": "I’ll use the Vayo MVP workflow to review the proposed slice against the requirements and assignment. I’ll keep the review read-only."
+    },
+    {
+      "id": "codex-01",
+      "speaker": "Codex",
+      "timestamp": "2026-12-04T06:06:09.572Z",
+      "text": "Keep the Kyoto and vegetarian flow as the first vertical slice. The architecture is sound. The main decision to settle before approval is when the app tells the browser that the turn is complete.\n\n## Scope and dependencies\n\nStart in a fresh guest chat. When the traveler says “I’m vegetarian and thinking about Kyoto,” stream a follow-up that uses a fact from the Kyoto fixture. Save the completed turn and vegetarian preference together, then signal completion. Reloading in the same browser should restore the read-only preference at desktop and phone widths. Let a volunteered destination move the conversation forward during name-first onboarding.\n\nThis slice needs guest identity, validated extraction, the server-side lookup, SSE, persistence, and the read-only view. Start streaming after the lookup, then save after the provider finishes successfully. An interrupted stream or failed save should produce a visible error and preserve the last saved profile. Unknown destinations and invalid extraction each build on this slice independently. Conflict confirmation also needs a saved preference and a second turn. Keep five destination fixtures, name-first onboarding, and multiple saved conversations on the MVP checklist. Defer suggested replies and badges. [Vayo requirements]([redacted private local path]/Documents/ChatGPT/Vayo/.codex/vayo-requirements.md)\n\n## Observable acceptance cases\n\n| Case | What the traveler can observe |\n|---|---|\n| Unknown destination | The assistant acknowledges that it has no fixture information for the named place and asks a useful follow-up without inventing local facts. A valid preference stated in the same turn still saves. |\n| Invalid extraction | The profile retains its last saved value after reload. The assistant can ask for clarification and avoids claiming that it saved a preference. If the destination was independently validated, the lookup still runs. |\n| Conflict confirmation | With vegetarian saved, a steakhouse request prompts a question about whether it’s for this trip or a lasting change. A one-off answer preserves vegetarian after reload. Explicit confirmation of a new dietary preference updates the profile and survives reload. |\n\n## HTTP automation and live smoke coverage\n\nAutomate through the chat and profile HTTP endpoints with a controlled model and the real fixture lookup. Hold the model stream open and assert that text arrives before completion. Make the test reply depend on a fact supplied by the lookup so a hard-coded Kyoto response cannot pass. Read the profile with the same guest cookie after completion. Add the three cases above and an interrupted-stream case that checks the prior preference survives.\n\nOn the deployed app, smoke-test real OpenRouter chunks before completion, a follow-up grounded in the Kyoto fixture, Supabase-backed restoration after reload, and isolation in a second browser session. Check the read-only profile and composer on desktop and on a phone with the keyboard open. This was a read-only planning review."
+    },
+    {
+      "id": "user-01",
+      "speaker": "User",
+      "timestamp": "2026-12-04T06:09:49.153Z",
+      "text": "Actually, I want there to be a fast user sign up and where they input their name and email for demo purposes."
+    },
+    {
+      "id": "codex-02",
+      "speaker": "Codex",
+      "timestamp": "2026-12-04T06:10:06.450Z",
+      "text": "I’d add a quick **name and email signup** to the first demo slice. **Let’s Vayo** opens a two-field form, and **Start chatting** takes the traveler straight into chat. The assistant greets them by name and asks where they’re thinking of going.\n\nI’m treating demo signup as registration tied to the current browser. Vayo saves the signup details with that session and keeps the email out of the conversation. On reload, the traveler returns to chat without filling out the form again.\n\nThe first acceptance flow becomes **sign up → say “I’m vegetarian and thinking about Kyoto” → see a streamed, Kyoto-grounded follow-up → reload and see the saved vegetarian preference**. At the HTTP boundary, I’d also check that an invalid email leaves signup incomplete and that a fresh browser gets a separate session."
+    },
+    {
+      "id": "user-02",
+      "speaker": "User",
+      "timestamp": "2026-12-04T06:17:55.021Z",
+      "text": "Yes, add the name and email signup to the first slice and show me the revised acceptance criteria here before changing any files."
+    },
+    {
+      "id": "codex-03",
+      "speaker": "Codex",
+      "timestamp": "2026-12-04T06:18:11.385Z",
+      "text": "## First slice acceptance criteria\n\n1. **Demo signup.** In a fresh browser, **Let’s Vayo** opens a form with two required fields, **Name** and **Email**. A missing name or invalid email shows a field error and keeps the traveler on the form. Valid submission saves the signup details to the current browser session and opens chat immediately.\n2. **First chat.** The assistant greets the traveler by their submitted name and asks where they’re thinking of going. The email stays in the signup record and is excluded from chat and model requests.\n3. **Grounded streaming.** When the traveler says “I’m vegetarian and thinking about Kyoto,” the server looks up Kyoto before sending assistant text. The follow-up uses a specific fact from the fixture, and text appears before the response finishes.\n4. **Save and restore.** After the provider finishes successfully, Vayo saves the completed turn and vegetarian preference in Supabase before signaling completion. The read-only profile opens alongside desktop chat and is accessible on phones, where the composer stays usable with the keyboard open. Reloading in the same browser restores the chat and vegetarian preference without repeating signup.\n5. **Failure and isolation.** An interrupted stream or failed save shows an error and preserves the last saved profile. A separate browser starts at signup and receives only its own chat and profile data.\n\n## Verification\n\n- **Automated at the HTTP boundary.** Cover signup validation, text arriving before completion, a follow-up that depends on the Kyoto fixture, persistence under the same session, and isolation across sessions. Check that an interrupted stream or failed save preserves the prior profile.\n- **Live smoke test.** Walk through signup and the Kyoto turn on the deployed app with real OpenRouter streaming. Verify Supabase persistence on reload, then check a separate browser session and the phone layout with the keyboard open.\n\nUnknown destinations, invalid extraction, and conflict confirmation remain in later slices."
+    },
+    {
+      "id": "user-03",
+      "speaker": "User",
+      "timestamp": "2026-12-04T06:19:08.001Z",
+      "text": "Sounds great. What's next"
+    },
+    {
+      "id": "codex-commentary-02",
+      "speaker": "Codex commentary",
+      "timestamp": "2026-12-04T06:19:18.195Z",
+      "text": "I’ll check the Vayo checkout for an existing spec and record the approved first slice. I’ll also check which hook verification is still needed before coding."
+    },
+    {
+      "id": "codex-04",
+      "speaker": "Codex",
+      "timestamp": "2026-12-04T06:21:03.371Z",
+      "text": "I recorded the approved name-and-email signup in the first-slice spec and verified that the requirements loader picks up the change. [First-slice spec]([redacted private local path]/Documents/ChatGPT/Vayo/SPEC.md:23)\n\nThe build chat already has a Kyoto HTTP test. Its next step is to start that test with signup, then use the same browser session to verify that the Kyoto reply streams before completion and the vegetarian preference survives reload. Once the slice passes, it goes through the brief and Ponytail reviews, then comes back to you with the test evidence and proposed commit. [Current HTTP test]([redacted private local path]/Documents/ChatGPT/Vayo/tests/profile-builder.test.mjs:128)"
+    },
+    {
+      "id": "user-04",
+      "speaker": "User",
+      "timestamp": "2026-12-04T06:23:34.798Z",
+      "text": "Go ahead with the first slice. Have the build chat update the Kyoto test to start with the name and email signup, then implement the flow."
+    },
+    {
+      "id": "codex-commentary-03",
+      "speaker": "Codex commentary",
+      "timestamp": "2026-12-04T06:23:42.304Z",
+      "text": "I’ll send the approved signup criteria to the build chat so it can update the Kyoto HTTP test first, then implement the flow. I’ll follow it through testing and review."
+    },
+    {
+      "id": "coordination-01",
+      "speaker": "Coordination",
+      "timestamp": "2026-12-04T06:23:46.180Z",
+      "text": "01a23f9f-b6ba-77c0-866b-35c3cbdb9729\n\nNathan approved the revised first slice and asked this build chat to update the existing Kyoto HTTP test to start with name and email signup, then implement the flow. Read the current SPEC.md and .codex/vayo-requirements.md from disk. Amend the existing acceptance test first and capture its expected failure before implementing the signup path. Exercise the personalized destination prompt, fixture-grounded SSE text before completion, successful save and reload under the same cookie, and the approved signup validation, privacy, failure, and isolation cases. Keep existing work that serves the approved flow. Complete the first slice and both independent reviews, report the evidence and any unverified live checks, and follow Nathan’s current commit and push instructions and existing hosted ownership. Please post progress and the completed result in this build chat."
+    },
+    {
+      "id": "codex-commentary-04",
+      "speaker": "Codex commentary",
+      "timestamp": "2026-12-04T06:26:51.270Z",
+      "text": "The Kyoto HTTP test now starts at signup and uses the signup session for chat and profile reads. The build chat is working through the implementation and verification."
+    },
+    {
+      "id": "codex-commentary-05",
+      "speaker": "Codex commentary",
+      "timestamp": "2026-12-04T06:31:57.983Z",
+      "text": "The build chat verified the signup-to-Kyoto flow in desktop and phone-sized browsers using a controlled model. Both restored “Vegetarian” after reload. The slice is now in independent review."
+    },
+    {
+      "id": "codex-commentary-06",
+      "speaker": "Codex commentary",
+      "timestamp": "2026-12-04T06:36:13.692Z",
+      "text": "The signup slice is on private `main`. Both reviewers cleared the follow-up fixes, and the build chat is running the final checks for those changes."
+    },
+    {
+      "id": "codex-05",
+      "speaker": "Codex",
+      "timestamp": "2026-12-04T06:39:07.683Z",
+      "text": "The build chat updated the Kyoto HTTP test to start with name-and-email signup, verified that it failed before implementation, then built the flow. The traveler gets a personalized greeting, sees a Kyoto-grounded reply stream, and can reload to find the saved vegetarian preference.\n\nAll four HTTP tests, type checking, the production build, and desktop and phone-width browser checks passed. Both independent reviewers cleared the fixes. The slice and follow-up fixes are on private `main` in commits `a495328` and `48dea46`. [Verification notes]([redacted private local path]/Documents/ChatGPT/Vayo/PROCESS.md:55)\n\nThe deployed Vercel smoke test with real OpenRouter and Supabase, and the physical phone keyboard check, are still pending."
+    }
+  ]
+}
