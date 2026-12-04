@@ -1,12 +1,6 @@
-type Season = "spring" | "summer" | "fall" | "winter";
+import type { DestinationInfo } from "./contract";
 
-export type DestinationInfo = {
-  name: string;
-  bestSeasons: Season[];
-  knownFor: string[];
-  averageDailyBudgetUSD: { budget: number; midRange: number; luxury: number };
-  visaNotes?: string;
-};
+export type { DestinationInfo } from "./contract";
 
 // Illustrative daily budgets for the brief's mock travel data API.
 const destinations: DestinationInfo[] = [

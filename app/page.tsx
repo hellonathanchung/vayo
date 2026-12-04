@@ -2,7 +2,7 @@
 
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { chatEventSchema, snapshotSchema, type ChatInput, type Message, type Profile, type Snapshot } from "../lib/contract";
+import { chatEventSchema, snapshotSchema, type ChatInput, type DestinationInfo, type Message, type Profile, type Snapshot } from "../lib/contract";
 
 const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = {
   vegetarian: "Vegetarian",
@@ -16,11 +16,13 @@ const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = 
 
 const foodTopic = /\b(?:food|cuisine|meals?|restaurants?|diet(?:ary)?|vegetarian|vegan|pescatarian|halal|kosher|gluten[- ]free|sh[oō]jin ry[oō]ri)\b/i;
 const stickerGlyphs = { location: "📍", food: "🍽️", leaf: "🍃", saved: "✓" };
+const formatUSD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0 });
 
 type PendingTurn = {
   text: string;
   reply: string;
   status: { text: string; destinationLabel?: string };
+  destinations?: DestinationInfo[];
   dietaryPreview?: Profile["dietaryPreference"];
 };
 
@@ -55,6 +57,29 @@ function WelcomePreview() {
   </div>;
 }
 
+function DestinationCard({ destination }: { destination: DestinationInfo }) {
+  const { name, knownFor, bestSeasons, averageDailyBudgetUSD, visaNotes } = destination;
+  return <section className="destination-card" aria-label={name + " destination details"}>
+    <h3><TravelSticker kind="location" /> {name}</h3>
+    <ul className="destination-facts">
+      <li><strong>Highlights</strong>
+        <ul aria-label="Highlights">
+          {knownFor.map((highlight) => <li key={highlight}>{highlight}</li>)}
+        </ul>
+      </li>
+      <li><strong>Best seasons</strong> {bestSeasons.join(", ")}</li>
+      <li><strong>Illustrative daily budget (USD)</strong>
+        <dl>
+          <div><dt>Budget</dt><dd>{formatUSD.format(averageDailyBudgetUSD.budget)}</dd></div>
+          <div><dt>Mid-range</dt><dd>{formatUSD.format(averageDailyBudgetUSD.midRange)}</dd></div>
+          <div><dt>Luxury</dt><dd>{formatUSD.format(averageDailyBudgetUSD.luxury)}</dd></div>
+        </dl>
+      </li>
+      {visaNotes && <li><strong>Visa</strong> {visaNotes}</li>}
+    </ul>
+  </section>;
+}
+
 function ChatMessage({ message, status, saved }: {
   message: Message;
   status?: PendingTurn["status"];
@@ -63,6 +88,7 @@ function ChatMessage({ message, status, saved }: {
   return <div className={`chat-message ${message.role}`}>
     {message.role === "assistant" && <span className="chat-avatar" aria-hidden="true">V</span>}
     {message.role === "assistant" ? <div className="reply-body">
+      {message.destinations?.map((destination) => <DestinationCard key={destination.name} destination={destination} />)}
       {status && !message.content.trim() ? <p className="thinking" role="status">
         {status.destinationLabel ? <TravelSticker kind="location" /> : <span className="thinking-dot" aria-hidden="true" />}
         {status.text}
@@ -190,6 +216,7 @@ export default function ProfileBuilder() {
     composer.current?.focus({ preventScroll: true });
     const replyIndex = (snapshot?.messages.length ?? 0) + 1;
     let reply = "";
+    let destinations: DestinationInfo[] | undefined;
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
@@ -229,6 +256,10 @@ export default function ProfileBuilder() {
               return { ...current, status: { text, destinationLabel } };
             });
           }
+          if (event.type === "destination-info") {
+            destinations = event.destinations;
+            setPending((current) => current && { ...current, destinations: event.destinations });
+          }
           if (event.type === "profile-preview") {
             setPending((current) => current && { ...current, dietaryPreview: event.profile.dietaryPreference });
           }
@@ -238,7 +269,7 @@ export default function ProfileBuilder() {
           }
           if (event.type === "done") {
             setSnapshot((current) => current && ({ ...current, profile: event.profile, messages: [
-              ...current.messages, { role: "user", content: text }, { role: "assistant", content: reply },
+              ...current.messages, { role: "user", content: text }, { role: "assistant", content: reply, destinations },
             ] }));
             if (event.profileChanged) setSavedReplyIndex(replyIndex);
             setPending(undefined);
@@ -279,7 +310,10 @@ export default function ProfileBuilder() {
   const savedDiet = snapshot?.profile.dietaryPreference;
   const diet = savedDiet ?? pending?.dietaryPreview;
   const messages: Message[] = [...(snapshot?.messages ?? [])];
-  if (pending) messages.push({ role: "user", content: pending.text }, { role: "assistant", content: pending.reply });
+  if (pending) messages.push(
+    { role: "user", content: pending.text },
+    { role: "assistant", content: pending.reply, destinations: pending.destinations },
+  );
   return <main className="chat-frame">
     <header className="chat-header">
       <Logo />

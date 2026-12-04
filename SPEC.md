@@ -51,6 +51,14 @@ For Kyoto, record browser durations from Send to first visible text, last visibl
 - The read-only profile uses the same plate-and-fork icon beside Food and a leaf beside Vegetarian. The saved reply shows a check with “Saved to profile” only after the preference is committed.
 - Icons are decorative. The text stays readable, and unrelated chat replies keep their regular layout. At desktop and narrower widths, a browser check covers the lookup, streamed reply, save receipt, and restored profile.
 
+### Approved checkpoint. Destination cards and food follow-up
+
+1. In reply to “Where would you like to go?”, send “Kyoto”. Show the Kyoto fixture in a larger chat card with bullets for highlights, best seasons, and illustrative daily budget tiers in USD. Show a visa note only for fixtures that contain one. The assistant streams its text in the same reply, below the facts.
+2. When the fixture has a relevant food detail and the traveler has yet to share a food preference, ask one brief question about dietary preferences or restrictions. A destination-only answer leaves the profile unchanged. A separate durable answer such as “I’m vegetarian” updates the profile and survives reload.
+3. Each destination lookup hit gets a card. An unknown destination gets an honest acknowledgement in chat. Reload restores the card with its reply. Keep older messages readable and keep the card usable at a narrower width.
+
+At the HTTP boundary, check the fixture data arrives before the first text, profile writes happen only after a qualifying answer, and saved data survives reload. The browser check covers semantic list markup, the two-turn dialogue, narrow layout, and the unknown-place reply.
+
 ### Core follow-ups and launch readiness
 
 - When a request conflicts with a saved preference, look up the destination and share relevant fixture results while asking whether the request is trip-specific, for someone else, or a lasting change. Only explicit confirmation updates the durable profile.

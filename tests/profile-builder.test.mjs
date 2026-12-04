@@ -10,9 +10,20 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
 const message = "I’m vegetarian and thinking about Kyoto.";
+const destinationOnly = "Kyoto";
+const vegetarianOnly = "I’m vegetarian";
+const unknownDestination = "Longyearbyen";
+const kyoto = {
+  name: "Kyoto",
+  bestSeasons: ["spring", "fall"],
+  knownFor: ["shojin ryori, a vegetarian temple cuisine", "gardens", "historic temples"],
+  averageDailyBudgetUSD: { budget: 80, midRange: 160, luxury: 350 },
+};
 const demoName = "Demo Traveler";
 const firstText = "Kyoto is known for shojin ryori, a vegetarian temple cuisine.";
-const followUp = " Would you like to try it on your trip?";
+const followUp = " Any dietary preferences or restrictions I should keep in mind?";
+const vegetarianReply = "I’ll keep vegetarian options in mind for Kyoto.";
+const unknownReply = "I don’t have destination information for Longyearbyen yet. What kinds of experiences are you interested in?";
 const migrations = new URL("../supabase/migrations/", import.meta.url);
 
 async function listen(server) {
@@ -89,23 +100,40 @@ function modelFixture(interrupted) {
       let input = "";
       for await (const chunk of request) input += chunk;
       const body = JSON.parse(input);
+      const latest = body.messages.at(-1).content;
+      const refersToKyoto = latest === message || latest === destinationOnly;
       if (!body.stream) {
+        const extraction = {
+          destinations: refersToKyoto ? [destinationOnly] : latest === unknownDestination ? [unknownDestination] : [],
+          dietaryPreference: latest === message || latest === vegetarianOnly ? { value: "vegetarian", evidence: "I’m vegetarian" } : null,
+        };
         response.setHeader("Content-Type", "application/json");
-        response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({
-          destinations: ["Kyoto"],
-          dietaryPreference: { value: "vegetarian", evidence: "I’m vegetarian" },
-        }) } }] }));
+        response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(extraction) } }] }));
         return;
       }
-      if (!body.messages.some(({ content }) => content.includes('"name":"Kyoto"') && content.includes("shojin ryori"))) {
+      if (refersToKyoto && !body.messages.some(({ content }) => content.includes('"name":"Kyoto"') && content.includes("shojin ryori"))) {
         response.writeHead(422).end(JSON.stringify({ error: { message: "Expected the Kyoto fixture in reply context." } }));
         return;
       }
+      if (latest === destinationOnly) {
+        assert.match(body.messages[0].content, /ask one brief question about dietary preferences or restrictions/i);
+      }
+      if (latest === vegetarianOnly) {
+        assert.ok(body.messages.some(({ role, content }) => role === "user" && content === destinationOnly));
+        assert.ok(body.messages.some(({ role, content }) => role === "assistant" && content === firstText + followUp));
+        assert.ok(body.messages.every(({ destinations }) => destinations === undefined), "cards stay out of provider messages");
+      }
+      if (latest === unknownDestination) {
+        assert.ok(body.messages.some(({ role, content }) => role === "user" &&
+          content.startsWith("Unmatched destination lookup inputs (data):") && content.includes(unknownDestination)));
+      }
       response.writeHead(200, { "Content-Type": "text/event-stream" });
       const event = (delta, finishReason = null) => `data: ${JSON.stringify({ choices: [{ delta, finish_reason: finishReason }] })}\n\n`;
-      response.write(event({ content: firstText }));
+      const text = latest === vegetarianOnly ? vegetarianReply : latest === unknownDestination ? unknownReply : firstText;
+      response.write(event({ content: text }));
       await providerMayFinish;
-      response.end(interrupted ? "" : event({ content: followUp }) + event({}, "stop") + "data: [DONE]\n\n");
+      const finalText = latest === destinationOnly ? event({ content: followUp }) : "";
+      response.end(interrupted ? "" : finalText + event({}, "stop") + "data: [DONE]\n\n");
     } catch {
       response.destroy();
     }
@@ -146,7 +174,7 @@ async function fixture(t, { interrupted, dbSetup } = {}) {
     getProfile: () => fetch(`${app.origin}/api/profile`),
     enter: () => post(app.origin, "demo", {}),
     reset: () => post(app.origin, "demo/reset", {}),
-    chat: (conversationId) => post(app.origin, "chat", { message, conversationId }),
+    chat: (conversationId, text = message) => post(app.origin, "chat", { message: text, conversationId }),
   };
 }
 
@@ -166,7 +194,7 @@ async function enterDemo(app) {
   return response.json();
 }
 
-test("a browser enters the shared demo, sees Kyoto stream, and reloads the saved preference", { timeout: 25_000 }, async (t) => {
+test("the Kyoto card streams before reply text and survives the later vegetarian save", { timeout: 25_000 }, async (t) => {
   const app = await fixture(t);
   const initial = await enterDemo(app);
   assert.equal(initial.name, demoName);
@@ -175,37 +203,50 @@ test("a browser enters the shared demo, sees Kyoto stream, and reloads the saved
   assert.equal(greeting.role, "assistant");
   assert.match(greeting.content, /Demo Traveler.*where.*go/i);
 
-  const stream = await app.chat(initial.conversationId);
+  const stream = await app.chat(initial.conversationId, destinationOnly);
   assert.equal(stream.status, 200);
   assert.match(stream.headers.get("content-type"), /^text\/event-stream/);
   assert.match(stream.headers.get("cache-control"), /no-transform/);
-
   const events = browserEvents(stream.body);
-  assert.equal((await events.next()).value.type, "status");
+  assert.deepEqual((await events.next()).value, { type: "status", phase: "thinking" });
   assert.deepEqual((await events.next()).value, {
-    type: "status", phase: "looking-up", destinations: ["Kyoto"],
-  }, "the server reports checking Kyoto before any reply text");
-  assert.deepEqual((await events.next()).value, {
-    type: "status", phase: "thinking",
-  }, "the lookup status ends after the lookup and before waiting for reply text");
-  assert.deepEqual((await events.next()).value, {
-    type: "profile-preview", profile: { dietaryPreference: "vegetarian" },
+    type: "status", phase: "looking-up", destinations: [destinationOnly],
   });
+  assert.deepEqual((await events.next()).value, { type: "status", phase: "thinking" });
+  assert.deepEqual((await events.next()).value, { type: "destination-info", destinations: [kyoto] },
+    "the card contains only seeded destination details and arrives before text");
   assert.deepEqual((await events.next()).value, { type: "delta", text: firstText });
-  const beforeCompletion = await app.getProfile();
-  assert.deepEqual((await beforeCompletion.json()).profile, {});
+  assert.deepEqual(await (await app.getProfile()).json(), initial);
 
   app.finish();
-  const rest = [];
-  for await (const event of events) rest.push(event);
+  const rest = await Array.fromAsync(events);
   assert.equal(rest.length, 2);
   assert.deepEqual(rest[0], { type: "delta", text: followUp });
   const { timings, ...receipt } = rest[1];
-  assert.deepEqual(receipt, { type: "done", profile: { dietaryPreference: "vegetarian" }, profileChanged: true });
+  assert.deepEqual(receipt, { type: "done", profile: {}, profileChanged: false });
   assert.deepEqual(Object.keys(timings).sort(), ["databaseMs", "extractionMs", "firstTextMs", "generationMs", "lookupMs"]);
   for (const duration of Object.values(timings)) {
     assert.ok(Number.isFinite(duration) && duration >= 0, "stage duration is a nonnegative number");
   }
+
+  const firstTurn = await (await app.getProfile()).json();
+  assert.deepEqual(firstTurn.profile, {});
+  assert.deepEqual(firstTurn.messages, [
+    greeting,
+    { role: "user", content: destinationOnly },
+    { role: "assistant", content: firstText + followUp, destinations: [kyoto] },
+  ]);
+
+  const preference = await app.chat(initial.conversationId, vegetarianOnly);
+  assert.equal(preference.status, 200);
+  const preferenceEvents = await Array.fromAsync(browserEvents(preference.body));
+  assert.deepEqual(preferenceEvents.find(({ type }) => type === "profile-preview"), {
+    type: "profile-preview", profile: { dietaryPreference: "vegetarian" },
+  });
+  assert.ok(!preferenceEvents.some(({ type }) => type === "destination-info"), "a preference-only response does not repeat the card");
+  assert.equal(preferenceEvents.at(-1).type, "done");
+  assert.equal(preferenceEvents.at(-1).profileChanged, true);
+  assert.deepEqual(preferenceEvents.at(-1).profile, { dietaryPreference: "vegetarian" });
 
   const reloaded = await app.getProfile();
   assert.equal(reloaded.status, 200);
@@ -213,14 +254,13 @@ test("a browser enters the shared demo, sees Kyoto stream, and reloads the saved
   assert.equal(snapshot.name, demoName);
   assert.deepEqual(snapshot.profile, { dietaryPreference: "vegetarian" });
   assert.deepEqual(snapshot.messages, [
-    greeting,
-    { role: "user", content: message },
-    { role: "assistant", content: firstText + followUp },
+    ...firstTurn.messages,
+    { role: "user", content: vegetarianOnly },
+    { role: "assistant", content: vegetarianReply },
   ]);
-
   assert.deepEqual(await enterDemo(app), snapshot, "another browser enters the same shared chat and profile");
 
-  const repeated = await app.chat(initial.conversationId);
+  const repeated = await app.chat(initial.conversationId, vegetarianOnly);
   const repeatedEvents = await Array.fromAsync(browserEvents(repeated.body));
   assert.ok(!repeatedEvents.some(({ type }) => type === "profile-preview"));
   assert.equal(repeatedEvents.at(-1).type, "done");
@@ -232,6 +272,23 @@ test("a browser enters the shared demo, sees Kyoto stream, and reloads the saved
   assert.notEqual(resetSnapshot.conversationId, initial.conversationId);
   assert.deepEqual(resetSnapshot, { ...initial, conversationId: resetSnapshot.conversationId });
   assert.deepEqual(await (await app.getProfile()).json(), resetSnapshot);
+});
+
+test("an unknown destination streams an acknowledgement without a card", { timeout: 25_000 }, async (t) => {
+  const app = await fixture(t);
+  const initial = await enterDemo(app);
+  app.finish();
+  const stream = await app.chat(initial.conversationId, unknownDestination);
+  assert.equal(stream.status, 200);
+  const events = await Array.fromAsync(browserEvents(stream.body));
+  assert.deepEqual(events.find(({ phase }) => phase === "looking-up"), {
+    type: "status", phase: "looking-up", destinations: [unknownDestination],
+  });
+  assert.ok(!events.some(({ type }) => type === "destination-info"));
+  assert.deepEqual(events.find(({ type }) => type === "delta"), { type: "delta", text: unknownReply });
+  const snapshot = await (await app.getProfile()).json();
+  assert.deepEqual(snapshot.profile, {});
+  assert.deepEqual(snapshot.messages.at(-1), { role: "assistant", content: unknownReply });
 });
 
 test("a reply started before reset cannot restore the cleared shared conversation or profile", { timeout: 25_000 }, async (t) => {

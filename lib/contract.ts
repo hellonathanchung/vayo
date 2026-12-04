@@ -5,9 +5,22 @@ export const dietaryPreferenceSchema = z.enum([
 ]);
 
 export const profileSchema = z.object({ dietaryPreference: dietaryPreferenceSchema.optional() });
+const destinationInfoSchema = z.object({
+  name: z.string().min(1),
+  bestSeasons: z.array(z.enum(["spring", "summer", "fall", "winter"])),
+  knownFor: z.array(z.string().min(1)),
+  averageDailyBudgetUSD: z.object({
+    budget: z.number().nonnegative(),
+    midRange: z.number().nonnegative(),
+    luxury: z.number().nonnegative(),
+  }),
+  visaNotes: z.string().optional(),
+});
+const destinationsSchema = z.array(destinationInfoSchema).min(1);
 export const messageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string(),
+  destinations: destinationsSchema.optional(),
 });
 export const snapshotSchema = z.object({
   name: z.string().min(1).nullable(),
@@ -24,6 +37,7 @@ export const chatEventSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("status"), phase: z.literal("thinking") }),
     z.object({ type: z.literal("status"), phase: z.literal("looking-up"), destinations: z.array(z.string()).min(1) }),
   ]),
+  z.object({ type: z.literal("destination-info"), destinations: destinationsSchema }),
   z.object({ type: z.literal("profile-preview"), profile: z.object({ dietaryPreference: dietaryPreferenceSchema }) }),
   z.object({ type: z.literal("delta"), text: z.string() }),
   z.object({
@@ -41,6 +55,7 @@ export const chatEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("error"), message: z.string() }),
 ]);
 
+export type DestinationInfo = z.infer<typeof destinationInfoSchema>;
 export type Profile = z.infer<typeof profileSchema>;
 export type Message = z.infer<typeof messageSchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;

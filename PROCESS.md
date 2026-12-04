@@ -14,6 +14,13 @@
 - All four public HTTP tests, typecheck, and the production build passed on the shared-demo foundation. Browser tests used controlled public HTTP responses. The icon checkpoint still needs a deployed visual check.
 - About 13 minutes elapsed from the isolated snapshot to the verified icon checkpoint, including overlapping review.
 
+## Destination card and natural food question
+
+- Nathan pointed out that the old demo put a dietary answer after a destination question. He approved updating the assistant and the demo, and requested a larger card with bulleted facts. The updated path takes Kyoto first, shows facts from the fixture, asks a food question when appropriate, and saves the food preference after the separate answer. Unknown places stay in chat with an acknowledgement.
+- The HTTP red test failed when a Kyoto turn streamed text before the destination data. The browser red test caught the missing seasons bullet. Brief review confirmed the fixture-only boundary and requested full bullet structure and stronger provider checks. The final suite checks that the provider receives the prompt guidance, the prior Kyoto dialogue, and unmatched lookup context.
+- Five HTTP tests, typecheck, production build, and browser runs at 1,440 and 390 pixels passed. Browser proof verifies the card arrives before text, survives reload, and shows a save receipt after the separate vegetarian answer. The browser and provider used controlled responses. The deployed prompt and card still need a live check.
+- About 4 minutes elapsed from the HTTP red result to the final passing checks.
+
 ## Evidence in progress
 
 - Preserve the planning chat and subsequent builder and reviewer transcripts in order, labeled by role and slice. Keep raw exports under `work/` and review any shareable copies for credentials and personal details. Record any redactions or export gaps here.

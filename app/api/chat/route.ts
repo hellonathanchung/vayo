@@ -46,6 +46,9 @@ export async function POST(request: NextRequest) {
           const destinations = await Promise.all(names.map(async (name) => ({ name, info: await getDestinationInfo(name) })));
           const lookupMs = names.length ? performance.now() - lookupStart : 0;
           if (names.length) emit({ type: "status", phase: "thinking" });
+          const resolved = destinations.flatMap(({ info }) => info ? [info] : []);
+          const cards = [...new Map(resolved.map(info => [info.name, info])).values()];
+          if (cards.length) emit({ type: "destination-info", destinations: cards });
           if (profile.dietaryPreference && !snapshot.profile.dietaryPreference) {
             emit({ type: "profile-preview", profile: { dietaryPreference: profile.dietaryPreference } });
           }
@@ -62,7 +65,9 @@ export async function POST(request: NextRequest) {
           const generationMs = performance.now() - firstTextAt;
           signal.throwIfAborted();
           const databaseStart = performance.now();
-          const result = await saveTurn(conversationId, [message, { role: "assistant", content: reply }], profile);
+          const assistant: Message = { role: "assistant", content: reply };
+          if (cards.length) assistant.destinations = cards;
+          const result = await saveTurn(conversationId, [message, assistant], profile);
           const databaseMs = performance.now() - databaseStart;
           if (!cancel.signal.aborted && !request.signal.aborted) emit({
             type: "done",
