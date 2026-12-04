@@ -79,6 +79,10 @@ const scopedStays = [
 const compareRooms = "I prefer a king bed over twin beds.";
 const accessibleRoom = "I always need a wheelchair-accessible room.";
 const durableStayPriority = "I usually prioritize location when choosing hotels.";
+const seasonActivityAnswer = "Winter for snowboarding";
+const seasonActivityWithCandidate = `${seasonActivityAnswer}.`;
+const oneTripSeasonActivity = "Winter for this trip, to go snowboarding with our group.";
+const seasonActivityReply = "Winter is a favorite season for you because you enjoy snowboarding.";
 const travelTurns = new Map([
   ["Virginia", { destination: "Virginia", reply: "I don’t have destination information for Virginia yet." }],
   ["Fish", { food: [["likes", "fish"]], reply: "Fish is one of the foods you look for when you travel." }],
@@ -145,6 +149,9 @@ const travelTurns = new Map([
   [accessibleRoom, { stays: [["roomPreferences", "wheelchair-accessible room"]], extras: [accessibleRoom], reply: "I’ll keep the accessible room in mind." }],
   [durableStayPriority, { stays: [["stayPriority", "location"]], extras: [durableStayPriority], reply: "Location matters most when you choose a hotel." }],
   [revisitVancouver, { destination: "Vancouver", reply: overlapReply }],
+  [seasonActivityAnswer, { reply: seasonActivityReply }],
+  [seasonActivityWithCandidate, { interests: ["snowboarding"], favoriteSeasons: ["winter"], reply: seasonActivityReply }],
+  [oneTripSeasonActivity, { interests: ["snowboarding"], favoriteSeasons: ["winter"], reply: "That sounds specific to this trip." }],
 ]);
 const foodTurns = new Map([
   [scopeChange, { entries: [["groupSize", "4"], ["likes", "5 days"]], destination: "Kyoto", expected: /Are there any foods you usually avoid\?/, reply: "I can help build your travel profile." }],
@@ -236,7 +243,7 @@ async function disposableDatabase(setup) {
   }
 }
 
-function modelFixture(interrupted) {
+function modelFixture(interrupted, holdLatest) {
   const { promise: providerMayFinish, resolve: finish } = Promise.withResolvers();
   const server = createServer(async (request, response) => {
     try {
@@ -307,6 +314,11 @@ function modelFixture(interrupted) {
         assert.match(directions, /acknowledge the latest answer using the validated profile/i);
         assert.match(directions, /mention a place only when.*overlap is relevant to the latest answer/i);
       }
+      if ([seasonActivityAnswer, seasonActivityWithCandidate].includes(latest)) {
+        const overlaps = body.messages.find(({ content }) => content.startsWith("Destination overlaps (data): "));
+        assert.match(overlaps.content, /"knownFor":"forested trails"/);
+        assert.doesNotMatch(overlaps.content, /snowboarding|winter/);
+      }
       if (latest === revisitVancouver) {
         const directions = body.messages[0].content;
         assert.match(directions, /one or two facts from knownFor or bestSeasons.*exact terms/);
@@ -330,7 +342,7 @@ function modelFixture(interrupted) {
       } else {
         response.write(event({ content: foodTurn?.conflict ? text : `${text} ` }));
       }
-      if (!["Lisbon", "Vancouver"].includes(latest)) await providerMayFinish;
+      if (holdLatest ? latest === holdLatest : !["Lisbon", "Vancouver"].includes(latest)) await providerMayFinish;
       const finalText = latest === destinationOnly ? event({ content: kyotoMore }) : "";
       response.end(interrupted ? "" : finalText + event({}, "stop") + "data: [DONE]\n\n");
     } catch {
@@ -354,8 +366,8 @@ async function* browserEvents(body) {
   }
 }
 
-async function fixture(t, { interrupted, dbSetup } = {}) {
-  const model = modelFixture(interrupted);
+async function fixture(t, { interrupted, dbSetup, holdLatest } = {}) {
+  const model = modelFixture(interrupted, holdLatest);
   const modelPort = await listen(model.server);
   t.after(() => { model.finish(); model.server.closeAllConnections(); model.server.close(); });
   const database = await disposableDatabase(dbSetup);
@@ -884,6 +896,48 @@ test("named preferences and itinerary details cannot enter Extras through miscla
   }
   const saved = await (await app.getProfile()).json();
   assert.deepEqual(saved.profile, {});
+});
+
+test("a compound season and activity previews and saves both fields during the season question", { timeout: 25_000 }, async (t) => {
+  const app = await fixture(t, { holdLatest: seasonActivityAnswer });
+  let { conversationId } = await enterDemo(app);
+  async function complete(text) {
+    const response = await app.chat(conversationId, text);
+    return Array.fromAsync(browserEvents(response.body));
+  }
+  async function reachSeasonQuestion() {
+    await complete("Vancouver");
+    await complete("I usually look for noodles.");
+    const interests = await complete("Architecture and hiking");
+    assert.equal(interests.at(-1).question.topic, "favoriteSeasons");
+  }
+  await reachSeasonQuestion();
+  const saved = { food: { likes: ["noodles"] }, interests: ["architecture", "hiking"] };
+  const tripOnly = await complete(oneTripSeasonActivity);
+  assert.equal(tripOnly.at(-1).question.topic, "favoriteSeasons");
+  assert.deepEqual(tripOnly.at(-1).profile, saved);
+  assert.ok(!tripOnly.some(({ type }) => type === "profile-preview"));
+
+  const profile = { ...saved, interests: [...saved.interests, "snowboarding"], favoriteSeasons: ["winter"] };
+  const response = await app.chat(conversationId, seasonActivityAnswer);
+  const events = browserEvents(response.body);
+  assert.equal((await events.next()).value.type, "status");
+  assert.deepEqual((await events.next()).value, { type: "profile-preview", profile });
+  assert.deepEqual((await events.next()).value, { type: "delta", text: seasonActivityReply });
+  assert.deepEqual((await (await app.getProfile()).json()).profile, saved);
+  app.finish();
+  const [done] = await Array.fromAsync(events);
+  assert.equal(done.type, "done");
+  assert.equal(done.profileChanged, true);
+  assert.deepEqual(done.profile, profile);
+  assert.equal(done.question.topic, "dislikes");
+  assert.deepEqual((await (await app.getProfile()).json()).profile, profile);
+
+  ({ conversationId } = await (await app.reset()).json());
+  await reachSeasonQuestion();
+  const extracted = await complete(seasonActivityWithCandidate);
+  assert.deepEqual(extracted.find(({ type }) => type === "profile-preview")?.profile, profile);
+  assert.deepEqual(extracted.at(-1).profile, profile);
 });
 
 test("a reply started before reset cannot restore the cleared shared conversation or profile", { timeout: 25_000 }, async (t) => {

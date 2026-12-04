@@ -388,6 +388,7 @@ export function configuredModel() {
         "food is an array of {field, value, evidence}; use one entry per food with field likes, dislikes, allergies, or favorites. Copy the food term as written. Do not turn a dislike into an allergy or a like into a favorite. Record allergies only when stated explicitly, including a clear short answer to an allergy question.",
         "interests is an array of {value, evidence} for the traveler's lasting activities or interests, such as architecture or hiking. Use a short term copied from the traveler and keep foods in food.",
         "favoriteSeasons is an array of {value, evidence} for explicitly favored travel seasons: spring, summer, fall, or winter. Autumn means fall. A season mentioned only for the current trip is not a favorite.",
+        "A clear answer such as 'Winter for snowboarding' to the favorite-seasons question can state both a preferred season and a lasting interest.",
         "flights is an array of {field, value, evidence} for durable personal flight preferences. Use maxStops for an articulated limit (a nonnegative integer; 0 means nonstop only), preferredAirlines for one named airline per entry (preserve the name), and seatPreference for aisle, window, or middle. Use the preceding field for short answers and exclude requests for a particular trip. Save these only as flights.",
         "stays is an array of {field, value, evidence} for lasting personal lodging preferences. Use stayTypes for one general accommodation type per entry (such as boutique hotels), roomPreferences for one feature per entry (such as king bed), and stayPriority for exactly price, guest rating, or location. Preserve types and features as stated. Use the preceding field for short answers and keep room counts, named venues, and trip-only requirements in the conversation.",
         "extras is an array of {value, evidence} for short, explicit, recurring personal travel habits outside the named fields. Copy the same whole sentence into both value and evidence. Never duplicate food, interests, favorite seasons, flights, or stays as extras. Do not save dates, venues or group plans as preferences.",
@@ -409,8 +410,12 @@ export function configuredModel() {
     }
     const profile: Profile = {};
     if (previousTopic === "favoriteSeasons" && !message.includes("?")) {
-      const shortSeason = parseSeason(wordPhrase(message).trim());
-      if (shortSeason) profile.favoriteSeasons = [shortSeason];
+      const seasonWithActivity = /^([a-z]+)\s+for\s+(snowboarding|skiing|hiking|cycling|surfing|swimming)[.!]?$/i.exec(message.trim());
+      const shortSeason = parseSeason(seasonWithActivity?.[1] ?? wordPhrase(message).trim());
+      if (shortSeason) {
+        profile.favoriteSeasons = [shortSeason];
+        if (seasonWithActivity) profile.interests = [seasonWithActivity[2].toLowerCase()];
+      }
     }
     if (!extraction?.success) return { names: [], profile, conflict: undefined };
 
