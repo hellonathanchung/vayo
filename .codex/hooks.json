@@ -1,0 +1,45 @@
+{
+  "description": "Read the current Profile Builder requirements into Codex context.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const root = require('node:child_process').execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim(); require(require('node:path').join(root, '.codex/hooks/load-vayo-requirements.cjs'));\"",
+            "timeout": 10,
+            "statusMessage": "Loading Vayo requirements",
+            "additionalContextLimit": 16000
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const root = require('node:child_process').execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim(); require(require('node:path').join(root, '.codex/hooks/load-vayo-requirements.cjs'));\"",
+            "timeout": 10,
+            "statusMessage": "Loading Vayo requirements",
+            "additionalContextLimit": 16000
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "^compact$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const root = require('node:child_process').execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim(); require(require('node:path').join(root, '.codex/hooks/load-vayo-requirements.cjs'));\"",
+            "timeout": 10,
+            "statusMessage": "Reloading Vayo requirements after compaction",
+            "additionalContextLimit": 16000
+          }
+        ]
+      }
+    ]
+  }
+}
