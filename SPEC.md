@@ -45,6 +45,12 @@ The HTTP test holds back the final controlled model chunk and checks the lookup 
 
 For Kyoto, record browser durations from Send to first visible text, last visible text, and save confirmation. Record server durations for extraction, lookup, model start to first delta, remaining generation, and the database transaction. Use numeric timing data. The live check runs the same prompt three times through the approved Vercel deployment, using reset on the test profile between runs, and reports each run and the median.
 
+### Approved checkpoint. Chat and profile icons
+
+- The real lookup shows a map pin next to “Checking Kyoto…” in the existing assistant row. If the lookup finishes before text arrives, the pin stays beside “Preparing a reply about Kyoto…” until the first text. Food-related replies show the plate-and-fork icon as their text arrives and when the chat is restored.
+- The read-only profile uses the same plate-and-fork icon beside Food and a leaf beside Vegetarian. The saved reply shows a check with “Saved to profile” only after the preference is committed.
+- Icons are decorative. The text stays readable, and unrelated chat replies keep their regular layout. At desktop and narrower widths, a browser check covers the lookup, streamed reply, save receipt, and restored profile.
+
 ### Core follow-ups and launch readiness
 
 - When a request conflicts with a saved preference, look up the destination and share relevant fixture results while asking whether the request is trip-specific, for someone else, or a lasting change. Only explicit confirmation updates the durable profile.

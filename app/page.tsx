@@ -14,10 +14,13 @@ const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = 
   omnivore: "Omnivore",
 };
 
+const foodTopic = /\b(?:food|cuisine|meals?|restaurants?|diet(?:ary)?|vegetarian|vegan|pescatarian|halal|kosher|gluten[- ]free|sh[oō]jin ry[oō]ri)\b/i;
+const stickerGlyphs = { location: "📍", food: "🍽️", leaf: "🍃", saved: "✓" };
+
 type PendingTurn = {
   text: string;
   reply: string;
-  status: string;
+  status: { text: string; destinationLabel?: string };
   dietaryPreview?: Profile["dietaryPreference"];
 };
 
@@ -29,6 +32,10 @@ async function fetchSnapshot(path: string, options?: RequestInit) {
   const result = await response.json();
   if (!response.ok) throw new Error(result.message);
   return snapshotSchema.parse(result);
+}
+
+function TravelSticker({ kind }: { kind: keyof typeof stickerGlyphs }) {
+  return <span className={`travel-sticker ${kind}`} aria-hidden="true">{stickerGlyphs[kind]}</span>;
 }
 
 function Logo() {
@@ -48,12 +55,19 @@ function WelcomePreview() {
   </div>;
 }
 
-function ChatMessage({ message, status, saved }: { message: Message; status?: string; saved?: boolean }) {
+function ChatMessage({ message, status, saved }: {
+  message: Message;
+  status?: PendingTurn["status"];
+  saved?: boolean;
+}) {
   return <div className={`chat-message ${message.role}`}>
     {message.role === "assistant" && <span className="chat-avatar" aria-hidden="true">V</span>}
     {message.role === "assistant" ? <div className="reply-body">
-      {status && !message.content.trim() ? <p className="thinking" role="status"><span aria-hidden="true" />{status}</p> : <p>{message.content}</p>}
-      {saved && <small className="save-receipt"><span aria-hidden="true">✓</span> Saved to profile</small>}
+      {status && !message.content.trim() ? <p className="thinking" role="status">
+        {status.destinationLabel ? <TravelSticker kind="location" /> : <span className="thinking-dot" aria-hidden="true" />}
+        {status.text}
+      </p> : <p>{foodTopic.test(message.content) && <TravelSticker kind="food" />}{message.content}</p>}
+      {saved && <small className="save-receipt"><TravelSticker kind="saved" /> Saved to profile</small>}
     </div> : <p>{message.content}</p>}
   </div>;
 }
@@ -172,7 +186,7 @@ export default function ProfileBuilder() {
     activeTurn.current = turn;
     setError("");
     setDraft("");
-    setPending({ text, reply: "", status: "Thinking…" });
+    setPending({ text, reply: "", status: { text: "Thinking…" } });
     composer.current?.focus({ preventScroll: true });
     const replyIndex = (snapshot?.messages.length ?? 0) + 1;
     let reply = "";
@@ -204,8 +218,16 @@ export default function ProfileBuilder() {
           const event = chatEventSchema.parse(JSON.parse(frame.value.data));
           if (event.type === "error") throw new Error(event.message);
           if (event.type === "status") {
-            const status = event.phase === "looking-up" ? `Checking ${event.destinations.join(", ")}…` : "Thinking…";
-            setPending((current) => current && { ...current, status });
+            setPending((current) => {
+              if (!current) return current;
+              if (event.phase === "looking-up") {
+                const destinationLabel = event.destinations.join(", ");
+                return { ...current, status: { text: `Checking ${destinationLabel}…`, destinationLabel } };
+              }
+              const { destinationLabel } = current.status;
+              const text = destinationLabel ? `Preparing a reply about ${destinationLabel}…` : "Thinking…";
+              return { ...current, status: { text, destinationLabel } };
+            });
           }
           if (event.type === "profile-preview") {
             setPending((current) => current && { ...current, dietaryPreview: event.profile.dietaryPreference });
@@ -293,8 +315,8 @@ export default function ProfileBuilder() {
       </section>
       <aside className="profile-panel" id="travel-profile" aria-label="Travel profile">
         <h2>Travel profile</h2>
-        {diet ? <dl><div><dt>Dietary preference</dt><dd className="diet-value">
-          {diet === "vegetarian" && <span className="diet-leaf" aria-hidden="true">🍃</span>}
+        {diet ? <dl><div><dt className="diet-heading"><TravelSticker kind="food" /> Food</dt><dd className="diet-value">
+          {diet === "vegetarian" && <TravelSticker kind="leaf" />}
           {profileLabel[diet]}
           {!savedDiet && <small className="saving-indicator" role="status">Saving…</small>}
         </dd></div></dl> :

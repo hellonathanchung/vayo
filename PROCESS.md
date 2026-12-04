@@ -7,6 +7,13 @@
 - **Commit cadence.** Nathan removed per-commit approval and asked for small, intentional commits at good stopping points. Each checkpoint pairs the approved criteria with test evidence and a focused commit. Push verified commits to the approved remote.
 - **Hook scope.** Nathan asked whether built-in functionality could make some hooks unnecessary. Codex checked that Codex’s built-in project instructions load at session startup. The requested reread of a separate file on each turn, at agent start, and after compaction is handled by three lifecycle entries sharing one loader.
 
+## Chat and profile icons
+
+- Nathan approved reusing travel icons in chat and the profile. The first checkpoint covers the Kyoto lookup pin, the Food plate, the vegetarian leaf, and the committed-save checkmark. Decorative icons keep the existing text labels and profile fields.
+- The browser proof first failed on the missing pin. Brief review then found that two status events can arrive in one read. A second red test reproduced it. The fix retains the destination pin with truthful preparation copy until the first reply text. The rerun passed at 1440 and 390 pixels, including a Kyoto-only first turn, a separate vegetarian answer, and the restored Food label and leaf. The Ponytail review found no further blocker.
+- All four public HTTP tests, typecheck, and the production build passed on the shared-demo foundation. Browser tests used controlled public HTTP responses. The icon checkpoint still needs a deployed visual check.
+- About 13 minutes elapsed from the isolated snapshot to the verified icon checkpoint, including overlapping review.
+
 ## Evidence in progress
 
 - Preserve the planning chat and subsequent builder and reviewer transcripts in order, labeled by role and slice. Keep raw exports under `work/` and review any shareable copies for credentials and personal details. Record any redactions or export gaps here.

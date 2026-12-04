@@ -115,10 +115,27 @@ dd { margin: .2rem 0 0; font-weight: 650; }
 .chat-message.user p { max-width: 84%; padding: .65rem .95rem; border-radius: 1.1rem 1.1rem .3rem 1.1rem; background: #e8eee4; }
 .reply-body { min-width: 0; }
 .thinking { display: flex; align-items: center; gap: .45rem; color: var(--muted); }
-.thinking span { width: .4rem; height: .4rem; border-radius: 50%; background: #569a75; animation: thinking-pulse 1.4s ease-in-out infinite alternate; }
+.thinking-dot { width: .4rem; height: .4rem; border-radius: 50%; background: #569a75; animation: thinking-pulse 1.4s ease-in-out infinite alternate; }
 @keyframes thinking-pulse { from { opacity: .45; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .thinking span { animation: none; } }
-.save-receipt { display: block; margin-top: .55rem; color: var(--green); font-size: .84rem; }
+@media (prefers-reduced-motion: reduce) { .thinking-dot { animation: none; } }
+.travel-sticker {
+  display: inline-grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+  border-radius: .45rem;
+  color: var(--green);
+  background: #dcecd6;
+  font-size: .8rem;
+  line-height: 1;
+  vertical-align: middle;
+}
+.travel-sticker.location { background: #f8dfcf; }
+.travel-sticker.food { background: #f7e6ba; }
+.reply-body p > .travel-sticker.food { margin-inline-end: .45rem; }
+.save-receipt { display: flex; align-items: center; gap: .35rem; margin-top: .55rem; color: var(--green); font-size: .84rem; }
+.save-receipt .travel-sticker { font-weight: 700; }
 .composer-area { padding: .55rem clamp(1rem, 5vw, 3rem) max(1rem, env(safe-area-inset-bottom)); background: var(--white); }
 .composer, .composer-error { max-width: 43rem; margin: 0 auto; }
 .reset-demo { display: block; margin: .2rem auto 0; font-size: .8rem; }
@@ -131,8 +148,8 @@ dd { margin: .2rem 0 0; font-weight: 650; }
 .profile-panel { display: none; padding: clamp(1rem, 4vw, 2rem); background: #f1f4ea; overflow: auto; }
 .profile-panel h2 { margin: 0 0 .8rem; font: 400 1.5rem Georgia, serif; letter-spacing: -.03em; }
 .profile-panel > p { margin: 0; color: var(--muted); font-size: .9rem; }
+.diet-heading { display: flex; align-items: center; gap: .35rem; }
 .diet-value { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
-.diet-leaf { font-size: 1rem; }
 .saving-indicator { color: var(--muted); font-size: .78rem; font-weight: 400; }
 
 @media (min-width: 760px) {
