@@ -15,7 +15,7 @@ The written Vayo take-home brief defines the assignment. Nathan’s project requ
 - Assume one demo traveler. Authentication, accounts, additional users, and contact collection are outside this MVP.
 - Use `getDestinationInfo` as the only source of travel facts. External travel data and travel APIs are outside the MVP.
 - Design for desktop and check that smaller widths remain usable. Dedicated mobile polish is outside the assignment.
-- Prioritize the chat-to-profile loop. Approved preference expansion covers Food likes, dislikes, allergies, favorites, Interests, Favorite seasons, and Extras for durable travel notes outside the named fields. Bookings, payments, sharing, search history, multiple conversations, and group matching are outside this checkpoint.
+- Prioritize the chat-to-profile loop. Approved preference expansion covers Food likes, dislikes, allergies, favorites, Interests, Favorite seasons, Flights, Stays, and Extras for durable travel notes outside the named fields. Bookings, payments, sharing, search history, multiple conversations, and group matching are outside this checkpoint.
 - Keep a few targeted tests for the critical path and consequential failures. The assignment calls for a small working demo and explicit trade-offs within an approximately two-hour budget.
 
 ## Delivery and evidence

@@ -27,6 +27,6 @@ For another Vercel project, configure the GitHub Actions variables `VERCEL_ORG_I
 
 - This demo uses one fixed traveler and one conversation. The URL shows the current conversation ID. Reset rotates the ID and clears the profile and chat in one transaction. A reply started before reset cannot save into the new conversation.
 - A validated extraction call runs before the reply. The server supplies fixture facts and only emits completion after the streamed reply and its durable preference commit together.
-- The profile keeps Food preferences, Interests, Favorite seasons, and short durable Extras. The app decides which field to ask about and shows that question only after the turn commits. Destination matches use the seeded records. Fixture budgets are illustrative.
+- The profile keeps Food preferences, Interests, Favorite seasons, Flights, and short durable Extras. The app decides which field to ask about and shows that question only after the turn commits. Destination matches use the seeded records. Fixture budgets are illustrative.
 
 With another day, we’d compare model extraction across more diverse travel messages and test how the deployed app handles quota pressure.

@@ -17,7 +17,7 @@ const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = 
 };
 
 const foodTopic = /\b(?:food|cuisine|meals?|restaurants?|diet(?:ary)?|vegetarian|vegan|pescatarian|halal|kosher|gluten[- ]free|sh[oō]jin ry[oō]ri)\b/i;
-const stickerGlyphs = { location: "📍", food: "🍽️", leaf: "🍃", saved: "✓", interests: "✦", season: "☀", extras: "✎" };
+const stickerGlyphs = { location: "📍", food: "🍽️", leaf: "🍃", saved: "✓", interests: "✦", season: "☀", flights: "✈", extras: "✎" };
 const foodLabels = { likes: "Likes", dislikes: "Dislikes", allergies: "Allergies", favorites: "Favorites" };
 const travelCards = [
   { field: "interests", title: "Interests", icon: "interests", emptyText: "Share activities you look for when you travel." },
@@ -369,6 +369,8 @@ export default function ProfileBuilder() {
   const hasFood = !!diet || foodEntries.length > 0;
   const savingFood = !!previewProfile && (diet !== savedProfile?.dietaryPreference ||
     JSON.stringify(food) !== JSON.stringify(savedProfile?.food));
+  const flights = profile?.flights;
+  const savingFlights = !!previewProfile && JSON.stringify(flights) !== JSON.stringify(savedProfile?.flights);
   const messages: Message[] = [...(snapshot?.messages ?? [])];
   if (pending) messages.push(
     { role: "user", content: pending.text },
@@ -423,6 +425,19 @@ export default function ProfileBuilder() {
               </span>
             </li>}
           </ul> : undefined}
+        </ProfileCard>
+        <ProfileCard title="Flights" icon="flights" emptyText="Share how you like to fly." saving={savingFlights}>
+          {flights && <ul className="profile-card-list">
+            {flights.maxStops !== undefined && <li><strong>Maximum stops</strong>
+              <span>{flights.maxStops === 0 ? "Nonstop only" : flights.maxStops}</span>
+            </li>}
+            {!!flights.preferredAirlines?.length && <li><strong>Preferred airlines</strong>
+              <span>{flights.preferredAirlines.join(", ")}</span>
+            </li>}
+            {flights.seatPreference && <li><strong>Seat preference</strong>
+              <span>{capitalize(flights.seatPreference)}</span>
+            </li>}
+          </ul>}
         </ProfileCard>
         {travelCards.map(({ field, title, icon, emptyText }) => {
           const values = profile?.[field];

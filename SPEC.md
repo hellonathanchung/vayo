@@ -92,6 +92,18 @@ At the HTTP boundary, check the fixture data arrives before the first text, prof
 - Starting with an unseeded destination such as Virginia acknowledges the lookup miss and still asks a concrete preference question. A short answer such as “Fish” fills Food Likes or Dislikes according to the preceding question. An explicit answer such as “i have peanut allergies” fills Allergies even during another Food question. When a valid answer fills a different field, prefer a different unanswered question when available instead of immediately asking the same question again.
 - When the traveler names a destination, surface an actual overlap from its fixture and the saved profile, such as hiking for a destination with trails or fall when fall is listed in Best seasons. Use the fixture facts as supplied, and avoid claiming a match for unsupported activities or an unknown destination. Test through chat and profile HTTP with controlled provider replies and check the result in the local browser.
 
+### Approved checkpoint. Flights
+
+- Add a read-only Flights card for maximum stops, preferred airlines, and seat preference. It starts muted and lists only the fields that have values. Zero stops displays as Nonstop only. “At most one stop, and I prefer Delta” saves both fields. When chat asks about seats, an answer such as “Window” fills the seat field.
+- Ask one concrete preference question at a time. Accept clear volunteered flight preferences in other turns. A one-trip flight request, such as “I need a nonstop flight to Kyoto for this trip,” stays in the conversation. Keep flight preferences out of Food, Interests, and Extras.
+- Test a pending flight preference through the chat stream, confirm the stored profile is unchanged until completion, and read the saved values back through the profile API. Verify the rendered card, guided questions, and reload in a local browser.
+
+### Approved checkpoint. Stays
+
+- After Flights, add a read-only Stays card for preferred stay types, room preferences, and the traveler’s main selection priority, such as price, guest rating, or location. It starts muted and lists the fields that have values. “I usually book boutique hotels with a king bed” saves the stay type and room preference in one turn. When chat asks about priorities, “Guest rating” fills the priority field.
+- Accept clear short answers to the matching guided question and clear volunteered stay preferences in other turns. One-trip requests such as “We need two rooms in Kyoto” stay in the conversation. Keep stay preferences out of Food, Interests, and Extras.
+- Test the preview, completion, and profile readback through HTTP. Verify the rendered card and reload in a local browser.
+
 ### Core follow-ups and launch readiness
 
 - When a request conflicts with a saved preference, look up the destination and share relevant fixture results while asking whether the request is trip-specific, for someone else, or a lasting change. Only explicit confirmation updates the durable profile.

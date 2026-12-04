@@ -140,3 +140,9 @@
 
 - Nathan approved handing the exact commit to the setup chat for a protected Preview. The setup chat verified that `fc5550d` served all four cards, kept the prior Vegetarian value and conversation on reload, and redirected anonymous visitors to Vercel sign-in. The configured hosted model returned HTTP 429, so a new hosted preference save remains unverified. [Protected Preview](https://vayo-profile-builder-lw2u6074x-hellonathanchungs-projects.vercel.app)
 - Nathan asked to put the desktop profile on the left. The geometry check first reproduced the right sidebar, then passed with the left layout. It also checked close, reopen, keyboard access to the composer, and a preserved draft at 390px. Both reviewers cleared the CSS change. The deployment handoff and left layout work continued about two minutes past the two-hour window.
+
+## Flights checkpoint
+
+- Nathan approved separate Flights and Stays cards with concrete fields and guided questions. Flights saves maximum stops, preferred airlines, and seat choice. Stays follows as a separate commit.
+- The first controlled HTTP test held the model stream open and reproduced the missing Flights card data. Independent review found that a missed seat extraction could leak into other cards, generic flight wording could block unrelated preferences, and a conflicting seat or stop limit needed a clarification. Final tests cover those cases, supported short answers, explicit skips, and a one-trip request. A conflicting value leaves the saved preference in place while the assistant asks for clarification.
+- The production build and desktop and 390px browser check passed with a controlled provider. The browser verified the read-only card while saving, reload, and the guided “Nonstop” answer. This checkpoint took about five minutes shortly after midnight Pacific on December 4. Hosted and real-provider behavior for this slice remain unverified.

@@ -164,6 +164,7 @@ dd { margin: .2rem 0 0; font-weight: 650; }
 .travel-sticker.food { background: #f7e6ba; }
 .travel-sticker.interests, .travel-sticker.extras { background: #e2ecdb; color: var(--green); }
 .travel-sticker.season { background: #faeaca; color: #674d22; }
+.travel-sticker.flights { background: #dee9f3; color: #2e587e; }
 .reply-body p > .travel-sticker.food { margin-inline-end: .45rem; }
 .save-receipt { display: flex; align-items: center; gap: .35rem; margin-top: .55rem; color: var(--green); font-size: .84rem; }
 .save-receipt .travel-sticker { font-weight: 700; }
