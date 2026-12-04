@@ -1,146 +1,82 @@
-# Profile Builder process notes
+# How I built the Vayo Profile Builder
 
-## Decisions to annotate
+[Approved spec](SPEC.md) · [Chat transcripts](#chat-exports) · [Local setup](README.md)
 
-- **Assignment and first slice.** Nathan asked to start from the brief and prove one real Kyoto and dietary-preference loop. Codex proposed a validated extraction pass before the streamed reply, with a quick comparison against native tool calling. The extraction approach is a recommendation for spec review. The first slice and test evidence come before UI extras.
-- **Workflow approval.** Nathan approved local setup and asked to review the hooks, spec, and test boundaries before coding. Codex prepared repo-scoped roles and one shared requirements loader. The initial workflow called for separate reviews of hook trust, the spec, and each commit.
-- **Commit cadence.** Nathan removed per-commit approval and asked for small, intentional commits at good stopping points. Each checkpoint pairs the approved criteria with test evidence and a focused commit. Push verified commits to the approved remote.
-- **Hook scope.** Nathan asked whether built-in functionality could make some hooks unnecessary. Codex checked that Codex’s built-in project instructions load at session startup. The requested reread of a separate file on each turn, at agent start, and after compaction is handled by three lifecycle entries sharing one loader.
+## Chat exports
 
-## Chat and profile icons
+I included these five JSON exports from Codex’s saved session logs. The prompts and replies appear in recorded order, with credentials and private details redacted. I kept the original logs and other project sessions locally.
 
-- Nathan approved reusing travel icons in chat and the profile. The first checkpoint covers the Kyoto lookup pin, the Food plate, the vegetarian leaf, and the committed-save checkmark. Decorative icons keep the existing text labels and profile fields.
-- The browser proof first failed on the missing pin. Brief review then found that two status events can arrive in one read. A second red test reproduced it. The fix retains the destination pin with truthful preparation copy until the first reply text. The rerun passed at 1440 and 390 pixels, including a Kyoto-only first turn, a separate vegetarian answer, and the restored Food label and leaf. The Ponytail review found no further blocker.
-- All four public HTTP tests, typecheck, and the production build passed on the shared-demo foundation. Browser tests used controlled public HTTP responses. The icon checkpoint still needs a deployed visual check.
-- About 13 minutes elapsed from the isolated snapshot to the verified icon checkpoint, including overlapping review.
+- [Orchestrator: Build Vayo Profile Builder](transcripts/orchestrator.json)
+- [Process Reviewer: Vayo Transcripts and Submission](transcripts/process-review.json)
+- [Check Vayo Supabase and Vercel](transcripts/hosting.json)
+- [Set up OpenAI API key](transcripts/openai-setup.json)
+- [Brief Reviewer: Vayo Spec and Acceptance](transcripts/brief-review.json)
 
-## Destination card and natural food question
+## Annotated prompts
 
-- Nathan pointed out that the old demo put a dietary answer after a destination question. He approved updating the assistant and the demo, and requested a larger card with bulleted facts. The updated path takes Kyoto first, shows facts from the fixture, asks a food question when appropriate, and saves the food preference after the separate answer. Unknown places stay in chat with an acknowledgement.
-- The HTTP red test failed when a Kyoto turn streamed text before the destination data. The browser red test caught the missing seasons bullet. Brief review confirmed the fixture-only boundary and requested full bullet structure and stronger provider checks. The final suite checks that the provider receives the prompt guidance, the prior Kyoto dialogue, and unmatched lookup context.
-- Five HTTP tests, typecheck, production build, and browser runs at 1,440 and 390 pixels passed. Browser proof verifies the card arrives before text, survives reload, and shows a save receipt after the separate vegetarian answer. The browser and provider used controlled responses. The deployed prompt and card still need a live check.
-- About 4 minutes elapsed from the HTTP red result to the final passing checks.
+### 1. Choose an extraction approach I can test
 
-## Typewriter reveal for batched replies
+I asked for an end-to-end Kyoto slice and asked Codex to compare a validated extraction pass with native tool calling. Codex recommended extracting before the reply so application code could check the candidate values and look up fixture facts before the assistant answered. I kept that design and accepted an extra call on the critical path. I didn't run a head-to-head comparison. [Prompt and reply](transcripts/orchestrator.json#L9)
 
-- Nathan asked for progressive text even when the browser receives a complete reply at once. The app still consumes real SSE. For a burst, the first visible characters appear immediately and a bounded client-side reveal catches up on the same assistant row. Restored replies and reduced-motion playback display available text directly.
-- The browser red test reproduced a single full paint when text and completion arrived in one write. Brief and Ponytail review also caught a missing browser API case. A second red test masked the API, then the code-point fallback passed.
-- The final controlled batched run produced 40 updates, with first text at 17 ms and the complete saved reply at 746 ms. Reduced motion used one update. Reset and stream error cleared the active reveal without leaving old text or a save receipt. Five HTTP tests, typecheck, build, and destination-card browser regressions passed. Hosted verification is pending.
-- About 3 minutes elapsed from the first browser red result to the final controlled checks.
+### 2. Review the workflow before writing app code
 
-## Evidence in progress
+I asked to review the hooks, spec, and test boundaries first, then asked how much of the hook setup Codex already provided. Codex reduced it to one requirements loader across three lifecycle events and verified it could read a file change after compaction. I trusted the hooks and approved one public HTTP test as the gate for the first slice. [Workflow prompt](transcripts/orchestrator.json#L51) · [Hook follow-up](transcripts/orchestrator.json#L63)
 
-- Preserve the planning chat and subsequent builder and reviewer transcripts in order, labeled by role and slice. Keep raw exports under `work/` and review any shareable copies for credentials and personal details. Record any redactions or export gaps here.
-- Record Nathan’s decisions and what he personally reviewed at each gate. Add red and green test evidence, live verification, scope cuts, and gaps as they occur.
-- Track planning, workflow setup, implementation, review, and verification time separately. The brief asks for approximate total time and an explanation of overruns. Start and end times before the setup check still need to be reconciled against the transcript.
+### 3. Make the streaming test fail if the app buffers
 
+I asked the Process Reviewer to hold back the model's final chunk and check both streaming and persistence through HTTP. The first Kyoto delta arrived while the profile was empty. After `done`, a fresh read returned Vegetarian. The same test timed out at the first delta when the reviewer deliberately buffered delivery in an isolated copy. I kept that assertion because a test that only reads the finished body could pass with a buffered implementation. [Prompt and evidence](transcripts/process-review.json#L111)
 
-## Local workflow setup checkpoint
+### 4. Keep the destination useful during a conflict
 
-- Nathan designated the build chat as orchestrator and asked for parallel project chats. The brief and process reviews informed the completion event, public test boundary, and transcript inventory. A separate setup chat owns Supabase and OpenRouter provisioning, hosted migration execution, and Vercel deployment. It reported account access and no existing Vayo hosted projects before provisioning.
-- Codex discovered the `vayo-mvp-workflow` repo skill and the already-enabled Ponytail reviewer in the saved Vayo checkout. It listed all three project hooks as untrusted and awaiting Nathan’s review. The loader returned the full requirements for each event payload on Windows, including a fresh read after a temporary edit. Trusted lifecycle execution and custom-role startup are pending.
-- The measured setup and verification window so far was about 7 minutes on December 3, 2026, from 10:01 p.m. to 10:08 PM Pacific time. The two parallel review turns took about 52 seconds and 1 minute 47 seconds and overlap this wall-clock window. Earlier planning and later review time still need to be reconciled against the transcripts.
+I asked Vayo to show the relevant destination information even when a user request disagrees with the saved profile, and to reflect a pending save in the profile. Codex proposed asking whether the request applied to this trip, someone else, or a lasting change. I kept that question and the commit-backed save receipt. The HTTP check covers warning and preservation. A dedicated confirmed-change turn is still open. [Prompt and discussion](transcripts/orchestrator.json#L213)
 
-## Spec approval
+### 5. Cut signup after rechecking the brief
 
-- Nathan approved the in-chat MVP spec and public HTTP test boundary. Codex recorded the approved build order and first Kyoto acceptance test in `SPEC.md`. Codex still reported each project hook as untrusted on the first check after approval. The first test and application code depend on trusted lifecycle verification.
+I noticed that the signup flow I'd approved collected a name and email even though the brief assumes one user. I switched to one shared traveler across browsers and added Reset demo. Review caught a stale browser that could submit against a reset conversation, so the request now carries the conversation ID and the save guards against resets during generation. This cost rework after the first live smoke test, and it made the demo simpler to enter and repeat. [Scope correction](transcripts/orchestrator.json#L405) · [Shared demo choice](transcripts/orchestrator.json#L471)
 
-## Hook verification and demo safeguards
+### 6. Fix the dialogue before polishing it
 
-- Nathan trusted the project hooks. A read-only Codex verification session recorded successful `UserPromptSubmit`, `SubagentStart`, and post-compaction `SessionStart` executions. The named brief reviewer reported its injected marker. The requirements changed before compaction and the next reload carried the new marker. The probe restored the original requirements file and kept its original event log under `work/verification/`.
-- The two completed planning review transcripts were copied byte for byte to ignored `work/transcripts/` and checked against the originals. The orchestrator and hosting chats continue to accrue turns. Their final copies and the reviewer copies still need submission review.
-- Nathan asked about abuse protections after approval. The proposed follow-up covers bounded inference, quota limits, and privacy checks. Codex kept scope changes for a separate approval and assigned only the approved Kyoto slice to the builder.
-- The setup chat reported a dedicated Supabase project and unpublished Vercel project under Nathan’s $0 approval. It tested streaming and a Kyoto and vegetarian extraction with `nvidia/nemotron-3.5-super-vl:free`. The hosted connection string, application migration, deployment, and end-to-end smoke test were still pending at that checkpoint.
+I pointed out that someone asked where they want to go would answer “Kyoto.” Codex changed the flow to show fixture facts and ask a food question before expecting a dietary answer. I kept the two-turn demo because it tests whether the lookup changes the next question. The destination alone leaves the profile empty. [Prompt and follow-up](transcripts/orchestrator.json#L723)
 
-## Revised first slice
+### 7. Handle a burst of text without masking the SSE behavior
 
-- Nathan asked for a fast demo signup with name and email. He reviewed the revised acceptance criteria in the Brief Reviewer chat and said to update the Kyoto test to start at signup. The email stays in the signup record and the welcome prompt uses the name. The builder read the updated spec and kept the working parts of the original Kyoto path.
-- Nathan authorized tested commits to the private `hellonathanchung/vayo` repository at focused stopping points. Publication and hosted application changes remain gated. The setup chat subsequently verified full TLS with the official Supabase CA and configured `DATABASE_CA_CERT` in Vercel. Hosted migration and deployment still belong to the setup chat.
-- Nathan asked to keep relevant destination results visible when a request appears to conflict with a saved preference, and to make the read-only profile update optimistically. The proposed behavior is to show the lookup result and ask whether the request is trip-specific or a lasting change. Validated, non-conflicting candidates would appear as pending and roll back on failure. These changes are pending spec review.
+I asked for a typewriter effect when the browser receives the full reply at once. Codex reproduced the single-paint case and added a short reveal on the existing reply, with immediate text on arrival and direct rendering for reduced motion. I kept the network-level streaming proof separate from the browser proof so a reveal animation couldn't satisfy the streaming test. [Prompt and browser results](transcripts/process-review.json#L591)
 
-## Signup and Kyoto checkpoint
+### 8. Make each preference question target a field
 
-- The revised HTTP test first failed with `404` at `POST /api/signup`. After implementation, four HTTP cases passed against a disposable Postgres engine and controlled streaming provider. They cover signup and email isolation, Kyoto text before the final provider chunk, persistence and separate guest cookies, field validation, upstream interruption, and rollback after a forced database write failure. The Process Reviewer also confirmed that buffering the reply in an isolated copy makes the first-delta assertion fail.
-- Edge browser flows passed at 1440 by 900 and 390 by 844. Both showed the personalized greeting, streamed text, and the vegetarian preference after reload. A shortened 390 by 480 viewport kept the focused phone composer visible. The production build and typecheck passed. Hosted OpenRouter and Supabase through Vercel, plus a physical phone keyboard, remain to be checked.
-- Brief review found that lookup input belonged outside system instructions and asked for an executable migration step. Ponytail review found that the hosted pooler also required disabling pipelining and type discovery. Both reviewers cleared those fixes after rechecking. The Process Reviewer pushed `a495328` to the private repo after the initial tests. The review fixes were prepared as a separate checkpoint.
-- The hook probe started around 10:16 p.m. Pacific on December 3. The revised red test ran at 10:25 p.m., the first revised green run at 10:26 p.m., and the four-test green run at about 10:31 p.m. Build and review ran in parallel. These are observed milestones in the elapsed window.
-- After the review fixes, an isolated fresh source copy completed `npm ci`, all four tests, typecheck, and production build in 30.9 seconds with a warm npm cache and local fixtures. The builder and both code reviewer originals were copied and verified under ignored `work/transcripts/`.
-- Nathan asked for missing preference sections, visual feedback as answers save, and a budget prompt with numeric ranges and an Other option. The design draft keeps each section actionable through the existing chat and keeps signup and Kyoto acceptance intact for this checkpoint.
+I asked Vayo to choose the field first so “Fall” after a seasons question would have a clear meaning and be saved before the next question appeared. Codex persisted the selected topic with the assistant turn, validated evidence from the answer, and moved the next question to after commit. I kept named fields plus a small Extras section for explicit recurring habits. Trip logistics stay in chat. [Prompt and implementation discussion](transcripts/orchestrator.json#L1419)
 
-## Demo signup approval
+### 9. Reproduce a compound answer I saw fail in the browser
 
-- Nathan asked to make a quick name and email signup part of the first demo slice and approved the revised acceptance criteria in chat. The signup supplies the name for the first chat greeting and keeps the email in the browser session’s signup record. The first acceptance test now starts with signup before exercising Kyoto grounding, streaming, and reload. Saved conversations remain a later slice.
+I reported that “Winter for snowboarding” repeated the question and that “Winter” alone saved only the season. Codex reproduced the failure and added a focused case for both values, a trip-specific variant, and a destination with no snowboarding fact. I kept the narrow fix after both fields survived reload in the local live check. [Bug report and follow-up](transcripts/orchestrator.json#L1863)
 
+### 10. Switch the preview provider after observing quota errors
 
-### Independent signup and Kyoto verification
+I asked to use the existing OpenAI key after the free OpenRouter model returned HTTP 429. The setup chat changed the protected Preview configuration and verified a live Kyoto turn on the exact deployed commit. I kept OpenRouter as the checked-in default and left provider settings configurable. The preview verified live reply and reload with the existing saved preference. [Provider decision](transcripts/orchestrator.json#L1917) · [Preview results](transcripts/hosting.json#L315)
 
-- The held-chunk test received the first Kyoto delta through the chat API and read an empty profile while the provider still withheld the final chunk and finish marker. After release, the stream emitted the last delta and `done`. A fresh profile read returned vegetarian. With only text delivery changed to buffer in an isolated copy, the same test timed out while waiting for the first public delta. The original evidence is under `work/verification/`.
-- All four public HTTP tests passed, including invalid signup, guest isolation, interruption, and rollback after a failed conversation write. Type checking, the production build, and desktop and phone-width browser checks passed against the tested files. The phone check used a shortened viewport to simulate the space taken by the keyboard. Deployed Vercel, OpenRouter, and Supabase smoke verification is pending.
-- The brief and Ponytail reviewers found no blocking issue after the HTTP coverage was added. The app checkpoint was pushed to the private repository and the remote commit was verified.
-- The observed verification window from isolated browser setup through the slice commit was about 8 minutes of elapsed time. Earlier work and overlapping review time are tracked separately.
+## Reflection
 
+**How I worked.** I planned in chat, approved the spec and clear acceptance checks, then let Codex implement small vertical slices. I directed scope and reviewed product behavior from the local preview. Separate builder, brief reviewer, and simplification reviewer roles checked the riskiest slices. Keeping those reviews separate caught problems such as a stale conversation after reset, and focused commits made it possible to identify which build each check covered.
 
-## Protected Vercel smoke test
+**What I reviewed.** I trusted the project hooks through Codex, approved the spec and HTTP boundary, and tried actual responses in the browser. I spotted the mismatch between the destination question and the expected dietary answer, the missing Food likes, and the failed compound season answer. I relied on agent code review and automated checks for the stream parser, validation rules, database transaction, and UI regressions. I have no recorded line-by-line personal review of those files. The local browser checks included a narrow viewport. A physical phone keyboard, a sustained load run, and live conflict resolution were outside the verification I recorded.
 
-- Nathan approved the checked-in migration and a protected Preview. Vercel required the first deployment to use its Production environment, so Nathan approved staging commit `48dea46` with automatic domain assignment skipped. Vercel reported a ready, authenticated deployment with no assigned production URL.
-- Desktop signup passed. The browser received 12 nonblank SSE deltas from OpenRouter. The first text arrived at 5,979 ms and the `done` event arrived at 6,957 ms. The Kyoto reply mentioned shojin ryori, a seeded detail. OpenRouter logged two successful Nemotron 3.5 Super VL free calls for the Vayo key at the test time, both at $0.00.
-- Reload restored the Kyoto conversation and vegetarian preference. An independent phone-width browser started with an empty chat and profile and signed up into a different conversation. A targeted Supabase read confirmed the first guest had three messages and vegetarian saved. The other guest had only its greeting and an empty profile. The two synthetic signups remain for inspection.
-- The Vercel CLI created an automation secret during the check. It was revoked and the staged deployment still challenged unauthenticated requests. The browser trace is under `work/verification/vercel-live-smoke-48dea46.json`.
-- The recorded browser run started at 10:47:20 p.m. Pacific on December 3, 2026 and completed about 13 seconds later. Preparation time is tracked separately.
+**What I would change.** I'd read the scope exclusions aloud against the first acceptance path before building a signup form. I'd turn the brief’s must-haves into a checklist and reserve the last 15 minutes to run it against the exact submission commit. I'd time the README from a clean clone, check the typed API contract and extraction validation, and verify live streaming, a fixture-grounded Kyoto follow-up, and a preference that survives reload in the read-only profile. For a conflict, I'd verify that a one-off request preserves the saved value and that explicit confirmation updates it. I'd mark what passed locally, what passed on the deployed build, and what remained open. [Approved acceptance checks](SPEC.md#build-order-and-acceptance)
 
-## Scope correction after the first live smoke test
+I'd pack the transcripts as each review concludes. I'd start with a small set of difficult extraction examples, including a one-off request, a correction, and two preferences in one answer, and run it when changing providers. I cut additional travelers, external travel data, trip planning, booking, and dedicated mobile polish to keep time for the chat-to-profile loop. The photo carousel and later Flights and Stays work are outside the protected checkpoint documented here.
 
-- Nathan tightened the scope to match the brief and chose one shared credential-free demo traveler across browsers. The name and email form, extra conversations, and mobile polish were cut. He asked for a Reset demo button so the same shared state can be used for repeated reviews.
-- Nathan approved a focused chat responsiveness slice and asked for Kyoto timing evidence before optimization. The desktop and narrow-width browser checks passed with the controlled provider. The older protected deployment measured 5.979 seconds to the first SSE text and 6.957 seconds to completion. The revised shared demo will provide the per-stage breakdown after an approved deployment.
-- Nathan also asked for a follow-up that learns favorite seasons and interests, then connects those saved preferences to the destination fixture. He wants the chat to surface relevant matches and offer the fixture’s optional visa note. That follow-up is queued for its own spec and acceptance checks.
+**At 10,000 requests per hour.** Two model calls per chat turn would mean roughly 20,000 model calls per hour before retries. I'd size for bursts from p95 provider latency and measure time to first text, quota errors, and confirmed saves separately. I'd benchmark a small schema-capable extractor and a streaming reply model against the current pair. I'd keep the typed schema, require user evidence before writes, version prompts and schema together, and replay a labeled set of short answers, ambiguous answers, conflicts, and fixture misses. I'd add per-traveler isolation, write idempotency, and quota limits before exposing the shared demo to that volume.
 
-## Shared demo checkpoint
+## Verification and elapsed time
 
-- The entry test failed at the missing demo endpoint before implementation. The final four HTTP tests passed with the real migrations and a disposable Postgres engine. They verify shared entry and Kyoto, reset during generation and rejection of a stale send, interrupted generation, and rollback after a failed write.
-- Both reviewers checked the shared demo. The Ponytail review identified an old tab that could submit against the new conversation after reset. Codex added the visible conversation ID to the typed request, returned a fresh snapshot with 409 for a stale ID before model work, and retained the transaction guard for resets during generation. Both reviewers cleared the fix.
-- The local browser pass covered desktop and a narrower width. It exercised Kyoto, Lisbon, and an unseeded place with the controlled model. Two browser contexts shared saved state. Canceling reset preserved it, confirming reset cleared it, and the stale tab refreshed while retaining its draft. The local browser timings harness also collected all five server spans and first text, last text, and save confirmation.
-- Nathan approved the additive hosted migration, staging under existing Vercel protection, and reset of the synthetic shared profile between three live timing trials. The build chat scoped that approval to the setup chat and left public promotion for a separate decision.
+| Check | Result |
+| --- | --- |
+| Clean clone at `31a7348` | Node 24.14.0. Install, all 13 HTTP tests, typecheck, and production build passed in 75.8 seconds. Tests use a disposable Postgres engine, the checked-in migrations, and controlled model responses. Fresh hosted-account setup was outside this timing. |
+| Interactive README rerun at `ba21e90` | Fresh GitHub clone and `npm ci` took 13.2 seconds. With the checked-in migrations applied to disposable Postgres and an existing OpenAI key, `npm run dev` served the welcome at 16.4 seconds. Kyoto streamed two nonempty SSE deltas, and a second turn saved Vegetarian. A fresh profile read confirmed the save at 22.2 seconds. Edge confirmed the same chat and preference after reload at 1440px and 390px. |
+| Desktop and narrow widths | Local browser checks verified destination cards, pending and restored preferences, the profile toggle, and the composer at 390px. The shared-state check used two browser contexts. |
+| Protected Vercel build `78dd089` | Three OpenRouter runs streamed a fixture-grounded Kyoto reply and saved Vegetarian to Supabase. Reload recovered it. Median first visible text was 8.2 seconds. Extraction and reply-model startup accounted for most of the delay. [Build transcript](transcripts/orchestrator.json) |
+| Protected Vercel build `54bfff2` | OpenAI produced five visible text updates in a grounded Kyoto reply. Reload restored the conversation and previously saved Vegetarian value. The new compound preference save passed locally. Anonymous traffic still redirects to Vercel sign-in. [Preview](https://vayo-profile-builder-giwel6m8d-hellonathanchungs-projects.vercel.app) |
+| Failure cases | The latest HTTP run covered an unknown lookup, unsupported extraction candidates, conflict detection and preservation, reset during generation, interruption, and a failed database write. A confirmed change in a later turn and a full fresh save on the latest hosted build remain open. |
 
-## Shared demo live timing and local feedback
+The main build chat began at 9:56 p.m. Pacific on December 3. The guided profile cards were verified locally at about 11:56 p.m. The left-hand layout, compound-answer fix, provider switch, and protected smoke test took the observed window to about 12:02 a.m. on December 4. That is approximately **126 minutes**, six over the two-hour estimate. The window includes overlapping reviews and waits. Earlier planning experiments, later preference work, and preparation of this submission are separate.
 
-- The isolated clean-source install, four HTTP tests, typecheck, and production build took 32.1 seconds with the warmed package cache. Original builder and reviewer logs are labeled and checksummed under ignored `work/transcripts/shared-demo/`.
-- The setup chat applied the additive migration, preserved both earlier synthetic signup rows, and verified exact commit `78dd089` on a [protected Vercel Preview](https://vayo-profile-builder-1gph7192q-hellonathanchungs-projects.vercel.app). All three desktop trials used the configured free model and real Supabase. Each saw a fixture-grounded reply, a committed vegetarian preference, and the preference after reload. The setup chat reset the demo between runs, retained the third result, revoked temporary test access, and verified protection. The original numeric trace is under `work/verification/kyoto-live-78dd089.jsonl`.
-
-| Trial | First visible text ms | Last visible text ms | Save visible ms | Extraction ms | Lookup ms rounded | Model to first delta ms | Remaining generation ms | Database save ms |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 8869 | 9103 | 9686 | 3641 | 0 | 4976 | 242 | 579 |
-| 2 | 7521 | 7784 | 8358 | 3300 | 0 | 3963 | 261 | 578 |
-| 3 | 8206 | 8373 | 8967 | 3841 | 0 | 4098 | 181 | 593 |
-| Median | 8206 | 8373 | 8967 | 3641 | 0 | 4098 | 242 | 579 |
-
-- Nathan reviewed the local preview, asked for destination cards under the opening question, and pointed out that the realistic first response is a place. The draft follow-up starts with “Kyoto,” uses a seeded fact to ask a relevant question, and saves the dietary answer when the traveler supplies it. The README now starts with a destination, while the measured test uses the combined phrase as a reproducible single-turn benchmark.
-- Nathan found that `im a vegetarian` failed locally. Codex reproduced the missing preview and profile change through the actual HTTP path, confirmed `I am a vegetarian` using the same app, and fixed the local-only fixture to recognize the omitted apostrophe. The exact phrase then emitted the profile preview and persisted vegetarian. Codex carried the existing local chat into the corrected preview. Local fixtures use no OpenRouter quota.
-- The live capture completed at about 11:09 p.m. Pacific on December 3. The elapsed window from the initial planning session at 9:56 p.m. through the local fixture correction at about 11:14 p.m. was approximately 78 minutes, including overlaps and waits.
-
-## Welcome and read-only profile update
-
-- Nathan supplied the Vayo wordmark for the assessment, asked to open the desktop profile by default, and confirmed that muted dotted cards should fill from chat. We kept one functional Food card for the supported dietary preference.
-- Browser checks first reproduced the missing wordmark, closed desktop panel, and missing Food card. The isolated build passed at 1440 × 900 and 390 × 844. The desktop check showed the empty card, then Vegetarian with “Saving…,” then the confirmed value after reload. The narrow check confirmed the profile can open while the composer remains visible.
-- Both independent reviewers cleared the changes. All five HTTP tests, typecheck, and the production build passed. The updated OpenRouter preview was served locally. The chat save check used a controlled provider, and the updated build has no hosted verification.
-- This checkpoint took about four minutes of elapsed time from 11:25 p.m. to 11:29 p.m. Pacific on December 3, with implementation and verification overlapping.
-
-## Guided Food checkpoint
-
-- Nathan reproduced the empty profile after “I like meat and pasta.” He pointed out the contradiction about Lisbon and showed the chat drifting into group headcount and trip length. He confirmed the exact destination opener, asked for the conversation UUID in the URL with a new UUID on reset, and asked for a roomy bulleted Food card. He also approved concrete fields plus Extras for durable notes outside those fields.
-- Red HTTP and browser checks reproduced missing Likes, the old opener, the absent URL, and unsupported values reaching extraction. Independent reviews caught clipped negation and other people's food statements, a stale fixture after a lookup miss, and saved strings entering system instructions. The fixes keep profile strings as model data and validate ownership and allergy evidence before writes.
-- The local real OpenRouter browser check used Lisbon, “I like meat and pasta,” and a turn asking Vayo to switch to group planning. The reply used fixture facts, Meat and Pasta survived reload, and the group request stayed in chat while Vayo returned to the Food question. Desktop and 390-pixel layout checks passed. Reload kept the conversation UUID and reset rotated it. Controlled HTTP cases covered sensitive extraction and failed writes.
-- This checkpoint ran from about 11:31 p.m. to 11:41 p.m. Pacific on December 3. GitHub Actions deploys a protected Vercel Preview from `main`, so these changes are checked locally pending hosted approval.
-
-## Guided travel cards and deployment handoff
-
-- Nathan specified that each question must target a saveable field, short answers need the preceding question as context, and the next question should appear after a successful save. He asked for concrete named fields plus Extras, consistent bulleted cards, and deployment of these cards before the photo carousel or additional preference types.
-- The app records the selected topic with its assistant turn. Controlled browser and HTTP checks captured “Architecture and hiking” and “Fall,” showed each card during save, and restored both after reload. They also verified skip, clarification, unsupported Extras rejection, rollback, and the stable URL and reset UUID.
-- OpenRouter reached its daily free allowance. Nathan authorized the configured OpenAI key for local testing. Real checks verified the guided fields, the Vancouver trails and fall overlap, the Virginia lookup miss, Fish under Likes, and the exact plural peanut-allergy statement under Allergies. A model-generated extra question prompted the streaming guard. Complete model statements still stream, and the app displays its selected question after commit. The final isolated build passed the Kyoto live check and all twelve controlled HTTP tests.
-- Independent reviews checked the extraction and streaming regressions, the read-only profile, and the persisted question. The work on these cards took about 15 minutes from 11:41 p.m. to 11:56 p.m. Pacific on December 3. This puts the observed work window at about two hours from the 9:56 p.m. planning start. Protected deployment verification follows this checkpoint.
-
-- Nathan approved handing the exact commit to the setup chat for a protected Preview. The setup chat verified that `fc5550d` served all four cards, kept the prior Vegetarian value and conversation on reload, and redirected anonymous visitors to Vercel sign-in. The configured hosted model returned HTTP 429, so a new hosted preference save remains unverified. [Protected Preview](https://vayo-profile-builder-lw2u6074x-hellonathanchungs-projects.vercel.app)
-- Nathan asked to put the desktop profile on the left. The geometry check first reproduced the right sidebar, then passed with the left layout. It also checked close, reopen, keyboard access to the composer, and a preserved draft at 390px. Both reviewers cleared the CSS change. The deployment handoff and left layout work continued about two minutes past the two-hour window.
-
-- Nathan found that “Winter for snowboarding” repeated the Favorite seasons question without saving either value. A later “Winter” saved the season alone. The targeted test failed before implementation and passed after adding a contextual season and activity answer. It covers absent and present model candidates, a trip-only answer, and fixture facts that do not support snowboarding. The live OpenAI browser run showed both pending cards, confirmed one save, then reloaded the same conversation with both values. All 13 HTTP tests, typecheck, the production build, and both reviews passed.
-- At 12:00 a.m. Pacific on December 4, we copied the active local chat into the updated preview and restored the missed activity from the recorded answer. The observed work window was about four minutes over the two-hour estimate at that checkpoint. Nathan directed the setup chat to use the existing OpenAI key for the protected Preview refresh.
-- The protected Preview served exact commit `54bfff2` using OpenAI. The setup chat verified the left-hand cards, five visible text updates in a grounded Kyoto reply, the same conversation URL and Vegetarian preference after reload, and an anonymous redirect to Vercel sign-in. The hosted smoke wrote the chat turn and kept the existing preference JSON intact. The new combined preference save was verified in local OpenAI and HTTP runs. The observed window ended around 12:02 a.m. Pacific, about six minutes over the two-hour estimate after the follow-up fixes and hosted verification. [OpenAI protected Preview](https://vayo-profile-builder-giwel6m8d-hellonathanchungs-projects.vercel.app)
+The GitHub repository is private and the latest verified Vercel preview requires sign-in. An anonymous reviewer needs the approved public release and a final smoke check on that release.
