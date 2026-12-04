@@ -1,0 +1,61 @@
+name: Checks and Vercel Preview
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Deploy checked commit
+        env:
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          : "${VERCEL_ORG_ID:?Set the Vercel team ID}"
+          : "${VERCEL_PROJECT_ID:?Set the Vercel project ID}"
+          : "${VERCEL_TOKEN:?Set the Vercel deployment token}"
+          result=$(npx --yes vercel@68.6.0 deploy --yes --json --environment preview \
+            --token "$VERCEL_TOKEN" --meta "vayoReviewedCommit=$GITHUB_SHA")
+          url=$(jq -er '.deployment | select(.readyState == "READY" and .environment == "preview" and (.deploymentProtection | index("vercel_authentication"))) | .url' <<< "$result")
+          printf '[Open protected Vercel preview](%s) for `%s`.\n' "$url" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

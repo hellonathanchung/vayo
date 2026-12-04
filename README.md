@@ -17,6 +17,12 @@ Missing provider credentials produce a configuration error in the chat. A key re
 
 `npm test` starts Next.js, a disposable Postgres engine, and a streaming model fixture. It applies the migrations and checks shared entry, progressive SSE text, reload persistence, reset during an active turn, and failed saves through HTTP. `npm run typecheck` and `npm run build` check static types and the production build.
 
+## Continuous integration and deployment
+
+GitHub Actions runs the tests, type check, and production build for pull requests and pushes to `main`. After the checks pass on `main`, the workflow deploys that commit to a Vercel Preview and links it in the run summary. Vercel Authentication protects the previews. Hosted database migrations and production releases are separate steps.
+
+For another Vercel project, configure the GitHub Actions variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` and the `VERCEL_TOKEN` secret. The token should be scoped to that Vercel project. Set runtime credentials in Vercel's Preview environment.
+
 ## Decisions
 
 - This demo uses one fixed traveler and one conversation. Reset rotates the conversation ID and clears the profile and chat in one transaction. A reply started before reset cannot save into the new conversation.
