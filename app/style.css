@@ -193,8 +193,9 @@ dd { margin: .2rem 0 0; font-weight: 650; }
 .saving-indicator { color: var(--muted); font-size: .78rem; font-weight: 400; }
 
 @media (min-width: 760px) {
-  .chat-layout.profile-open { grid-template-columns: minmax(0, 1fr) minmax(15rem, 26vw); }
-  .profile-open .profile-panel { display: block; border-left: 1px solid var(--line); }
+  .chat-layout.profile-open { grid-template-columns: minmax(15rem, 26vw) minmax(0, 1fr); grid-template-areas: "profile chat"; }
+  .profile-open .conversation { grid-area: chat; }
+  .profile-open .profile-panel { display: block; grid-area: profile; border-right: 1px solid var(--line); }
 }
 
 @media (max-width: 759px) {
