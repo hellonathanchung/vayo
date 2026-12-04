@@ -59,6 +59,12 @@ For Kyoto, record browser durations from Send to first visible text, last visibl
 
 At the HTTP boundary, check the fixture data arrives before the first text, profile writes happen only after a qualifying answer, and saved data survives reload. The browser check covers semantic list markup, the two-turn dialogue, narrow layout, and the unknown-place reply.
 
+### Approved checkpoint. Typewriter reveal for streamed replies
+
+- On the first nonempty streamed text, show reply text immediately in the existing assistant row. Reveal the remaining available text progressively when multiple deltas or a single full reply arrive quickly. Smooth the visible text locally without delaying the network stream or fabricating tokens.
+- Keep the catch-up short after completion. Preserve the exact completed text, and show the saved receipt only after the server has confirmed the save and the visible reply has finished. Restored chat and reduced-motion playback render available text directly.
+- Reset, error, and interruption cancel an active reveal. Use the public browser boundary to check a whole reply and completion arriving together, ordinary separated chunks, reduced motion, and the exact saved/readback text.
+
 ### Core follow-ups and launch readiness
 
 - When a request conflicts with a saved preference, look up the destination and share relevant fixture results while asking whether the request is trip-specific, for someone else, or a lasting change. Only explicit confirmation updates the durable profile.

@@ -2,6 +2,7 @@
 
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { createReplyReveal } from "./reply-reveal";
 import { chatEventSchema, snapshotSchema, type ChatInput, type DestinationInfo, type Message, type Profile, type Snapshot } from "../lib/contract";
 
 const profileLabel: Record<NonNullable<Profile["dietaryPreference"]>, string> = {
@@ -217,6 +218,9 @@ export default function ProfileBuilder() {
     const replyIndex = (snapshot?.messages.length ?? 0) + 1;
     let reply = "";
     let destinations: DestinationInfo[] | undefined;
+    const reveal = createReplyReveal((visible) => {
+      setPending((current) => current && !turn.signal.aborted ? { ...current, reply: visible } : current);
+    }, turn.signal);
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
@@ -243,7 +247,10 @@ export default function ProfileBuilder() {
           if (turn.signal.aborted) return;
           if (frame.done) throw new Error("The reply was interrupted. Please try again.");
           const event = chatEventSchema.parse(JSON.parse(frame.value.data));
-          if (event.type === "error") throw new Error(event.message);
+          if (event.type === "error") {
+            reveal.stop();
+            throw new Error(event.message);
+          }
           if (event.type === "status") {
             setPending((current) => {
               if (!current) return current;
@@ -265,9 +272,11 @@ export default function ProfileBuilder() {
           }
           if (event.type === "delta") {
             reply += event.text;
-            setPending((current) => current && { ...current, reply: current.reply + event.text });
+            reveal.append(event.text);
           }
           if (event.type === "done") {
+            await reveal.finish();
+            if (turn.signal.aborted) return;
             setSnapshot((current) => current && ({ ...current, profile: event.profile, messages: [
               ...current.messages, { role: "user", content: text }, { role: "assistant", content: reply, destinations },
             ] }));
@@ -286,6 +295,7 @@ export default function ProfileBuilder() {
       setDraft((current) => current || text);
       setPending(undefined);
     } finally {
+      reveal.stop();
       if (activeTurn.current === turn) activeTurn.current = null;
     }
   }

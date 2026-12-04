@@ -21,6 +21,13 @@
 - Five HTTP tests, typecheck, production build, and browser runs at 1,440 and 390 pixels passed. Browser proof verifies the card arrives before text, survives reload, and shows a save receipt after the separate vegetarian answer. The browser and provider used controlled responses. The deployed prompt and card still need a live check.
 - About 4 minutes elapsed from the HTTP red result to the final passing checks.
 
+## Typewriter reveal for batched replies
+
+- Nathan asked for progressive text even when the browser receives a complete reply at once. The app still consumes real SSE. For a burst, the first visible characters appear immediately and a bounded client-side reveal catches up on the same assistant row. Restored replies and reduced-motion playback display available text directly.
+- The browser red test reproduced a single full paint when text and completion arrived in one write. Brief and Ponytail review also caught a missing browser API case. A second red test masked the API, then the code-point fallback passed.
+- The final controlled batched run produced 40 updates, with first text at 17 ms and the complete saved reply at 746 ms. Reduced motion used one update. Reset and stream error cleared the active reveal without leaving old text or a save receipt. Five HTTP tests, typecheck, build, and destination-card browser regressions passed. Hosted verification is pending.
+- About 3 minutes elapsed from the first browser red result to the final controlled checks.
+
 ## Evidence in progress
 
 - Preserve the planning chat and subsequent builder and reviewer transcripts in order, labeled by role and slice. Keep raw exports under `work/` and review any shareable copies for credentials and personal details. Record any redactions or export gaps here.
